@@ -45,6 +45,19 @@ jobs:
           python tests/test_web_server.py
           PYTHONPATH=src python tests/test_review_eval.py
 
+  # Separate job: calibration is the one suite that needs OpenCV, and keeping it out of
+  # `test` preserves that job's no-heavy-dependencies guard.
+  calibration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip numpy duckdb pandas pyyaml opencv-python-headless
+      - name: Court calibration, re-projection, match runner
+        run: PYTHONPATH=src python tests/test_calibration.py
+
   web:
     runs-on: ubuntu-latest
     defaults:
