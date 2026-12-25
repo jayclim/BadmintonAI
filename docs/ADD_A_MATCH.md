@@ -11,6 +11,16 @@ All commands run from the repo root. Prefix: `PYTHONPATH=src .venv/bin/python`
 (abbreviated `py` below). Stages persist to DuckDB (`data/db/badminton.duckdb`) keyed by
 `match_id` — each runs **once**, everything downstream just reads.
 
+## The short way
+
+`py -m badminton.add_match <match_id> --url ... --players LOSER WINNER` runs steps 1–7, stops at
+the first failure and resumes when repeated. `--dry-run` prints the commands and lists missing
+files; `--from <stage>` redoes a stage and everything after it. It needs step 0, plus an
+existing `data/db/badminton.duckdb`: the shot classifier trains on the labeled matches in it.
+
+It has not yet been run on a full match, so check the calibration preview in `data/cache/`
+before leaving it to track for hours. The manual steps:
+
 ## 0. One-time setup
 
 ```bash
@@ -35,9 +45,14 @@ YOLO pose weights auto-download on first use. Scoreboard digit templates ship in
    py -m badminton.fetch_video <match_id>        # → data/raw/<match_id>.mp4
    ```
 
-## 2. Calibrate the court homography (~15 min, manual)
+## 2. Calibrate the court homography
 
-Read the 4 **outer** court-corner pixels off gridded zoom crops of a few frames (or use
+```bash
+py -m badminton.auto_calibrate <match_id> --write     # then look at the preview it saves
+```
+
+It refuses rather than saving a weak fit ([`CALIBRATION.md`](CALIBRATION.md)). To change the
+calibration of a match that already has tracks, use `badminton.reproject`. Manual fallback: read the 4 **outer** court-corner pixels off gridded zoom crops of a few frames (or use
 the GUI `py -m badminton.calibrate_court <match_id>`), save via `config.update_match`.
 Verify by projecting the court model onto frames **from different sets** (catches camera
 moves). Details + gotchas: `HANDOFF.md` §9.5.
@@ -66,6 +81,9 @@ Detected rallies + hits + hitters + landings + BST shot classes → `strokes` ro
 ```bash
 py -m badminton.pipeline <match_id> --label-free --write
 ```
+
+Missed rallies are recovered from the score timeline, so a new match needs two passes: this
+step with `--no-rescue`, step 6, then this step without it, then step 6 again.
 
 ## 6. Score OCR snapshot (≈ 5 min: scans the broadcast for the score overlay)
 

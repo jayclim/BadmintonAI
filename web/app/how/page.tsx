@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 const NOTES: Record<string, { hard: string; how: string }> = {
   "01": {
     hard:
-      "There is no court-line detector. Every detection is projected through one homography calibrated by hand from four outer corners — and the corners sit on the outer edge of a painted line, so reading them off a gridded crop beats every automatic pick tried.",
+      "Every detection passes through one homography per match, and these four were set by clicking corners by hand. A line-fitting calibrator built later showed two of them were wrong: one corner sat by the singles sideline, two on the net tape. Validation had missed it because labels and tracks went through the same homography. Court positions for the India Open final and the All England women's final still carry that error until they are regenerated.",
     how:
       "Pose gives ankles, but ankles float above the floor and bias depth. The ground point blends the ankle down toward the box bottom (0.65 of the way), which is what pulls far-court error from metres to centimetres.",
   },

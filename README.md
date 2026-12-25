@@ -3,10 +3,15 @@
 An end-to-end computer-vision pipeline that turns a badminton broadcast into per-shot match
 data. It tracks both players and the shuttle, detects every hit, classifies every shot,
 reads the scoreboard and segments rallies, then serves the result as an analytics dashboard
-with an annotated clip for every rally. No human labels at inference time, and every stage
-is scored against ShuttleSet22 annotations including on a held-out match.
+with an annotated clip for every rally. No stroke labels are used at inference time, and the
+output is scored against ShuttleSet22 annotations, including on a held-out match.
+
+**Result: 70.4% of 3,907 human-labeled strokes are recovered with the right shot type**, end to
+end from video, across four matches.
 
 **Live: [badminton.jaydenclim.com](https://badminton.jaydenclim.com)**
+
+![A rally with the pipeline's output drawn on it](docs/img/demo.gif)
 
 ![COURTSIDE overview, label-free AI mode](docs/img/web_overview.jpg)
 
@@ -34,6 +39,34 @@ held out on every match. Same figures as the site's Validation view (`showcase.j
 Of the strokes the chain finds (86–90% of all labeled strokes), 96–99% are attributed to the
 right player, and the scoreboard decoder reproduces every set's final score exactly on all
 four matches.
+
+**Known calibration error.** The hand-picked court corners behind the India Open and All England
+WS final columns are wrong, by up to 63 px. Corrected, tracking error is 0.55 m and 0.50 m
+(published: 0.57 and 0.45). The other rows and the live site still use the old corners until the
+database is re-projected. How it was found, and why validation missed it:
+[`docs/CALIBRATION.md`](docs/CALIBRATION.md).
+
+### Where it fails
+
+Pooled over the four matches, counting undetected contacts as failures:
+
+| Shot | Labeled | Recovered | Most common confusion |
+|---|---:|---:|---|
+| Clear | 320 | 89% | lift |
+| Lift | 604 | 89% | push |
+| Net shot | 979 | 84% | block |
+| Smash | 453 | 71% | drop |
+| Block | 508 | 64% | net shot |
+| Drop | 313 | 63% | smash |
+| Short serve | 229 | 53% | high serve |
+| High serve | 53 | 34% | short serve |
+| Push | 248 | 33% | lift |
+| Drive | 130 | 28% | drop |
+
+- **Push and drive** are the weak classes. Push is read as lift about as often as it is read
+  correctly; the two differ mainly in how high the shuttle travels.
+- **Short serves** are mostly lost at detection: 80 of 229 contacts are never found.
+- **Extra contacts:** 66–78% of detected contacts match a labeled one, depending on the match.
 
 ## Dashboard
 
@@ -93,18 +126,16 @@ PYTHONPATH=src .venv/bin/streamlit run app.py        # internal CV-diagnostics d
 PYTHONPATH=src .venv/bin/python -m badminton.<module>  # any pipeline stage as a CLI
 ```
 
-**Add a match.** Full runbook in [`docs/ADD_A_MATCH.md`](docs/ADD_A_MATCH.md). The short
-version, for any broadcast video with no labels:
+**Add a match.** One resumable command, from broadcast URL to dashboard data. It records the
+time of every stage and picks CUDA, Apple MPS or CPU by itself:
 
 ```bash
-# register in config/matches.yaml, fetch 720p video, calibrate 4 court corners, then:
-PYTHONPATH=src .venv/bin/python scripts/parse_match.py --match <id> ...   # player tracks
-PYTHONPATH=src .venv/bin/python -m badminton.shuttle <id>                 # shuttle track
-PYTHONPATH=src .venv/bin/python -m badminton.pipeline <id> --label-free --write
-PYTHONPATH=src .venv/bin/python -m badminton.labelfree <id> --build       # score OCR
-PYTHONPATH=src .venv/bin/python scripts/render_web_clips.py --match <id>  # AI clips
-PYTHONPATH=src .venv/bin/python -m badminton.export_web                   # → web/public/data
+PYTHONPATH=src .venv/bin/python -m badminton.add_match <id> --url <youtube url> \
+    --players "Loser" "Winner" --tournament "..." --round Finals --date 2025-01-01
 ```
+
+The runner is new: its logic is tested, but it has not yet processed a full match. Stage by
+stage instructions are in [`docs/ADD_A_MATCH.md`](docs/ADD_A_MATCH.md).
 
 Parsed data is durable (DuckDB, keyed by `match_id`), so every stage runs once and is
 cached from then on.
@@ -153,7 +184,7 @@ Transformer*, Chang, CVPRW 2026). Ground truth and the Tier-1 schema come from t
 
 Everything between those models lives in this repo: hit detection, landing estimation,
 rally segmentation, score OCR and decoding, side mapping, the analytics and dashboard
-layers, homography calibration and the foot-point heuristic, MPS shims for the vendored
+layers, automatic court calibration and the foot-point heuristic, MPS shims for the vendored
 models, the BST input adapter, and the validation harness. The method column in the
 accuracy table says which of the two produced each number.
 
@@ -181,6 +212,7 @@ pandas / NumPy / scikit-learn BSD, Next.js / React / Tailwind MIT), itemized in
 |---|---|
 | [`HANDOFF.md`](HANDOFF.md) | single entry point: status, module map, the hard-won gotchas |
 | [`docs/DOUBLES.md`](docs/DOUBLES.md) | doubles workstream: 4-player tracking, formation/roles, full-match multi-set dashboard |
+| [`docs/CALIBRATION.md`](docs/CALIBRATION.md) | automatic court calibration, and the calibration errors it exposed |
 | [`docs/ADD_A_MATCH.md`](docs/ADD_A_MATCH.md) | runbook: inject a new match (labeled or label-free) |
 | [`docs/DESIGN.md`](docs/DESIGN.md) · [`docs/SCHEMA.md`](docs/SCHEMA.md) | architecture & the two-tier data model |
 | [`docs/PHASE0_RESULTS.md`](docs/PHASE0_RESULTS.md) | tracking validation methodology + results |

@@ -8,6 +8,14 @@ lives in `docs/` and the inline docstrings; this file is the map + the hard-won 
 > `claude/badminton-analytics-improvements-svr9p2`, and it lists what still has to be run
 > on a machine that has the DuckDB (the web bundles are a `export_web` behind the fix).
 
+**2026-12-25 court calibration:** `auto_calibrate.py` finds the court from its painted lines.
+It showed that the stored corners for India (singles sideline) and AE WS final (net tape) are
+WRONG; see [`docs/CALIBRATION.md`](docs/CALIBRATION.md) for the evidence and the commands that
+fix the DB. Not yet applied: needs the DuckDB. Never edit a tracked match's homography in
+`matches.yaml` directly; use `reproject.py`. `add_match.py` runs the whole chain; `device.py`
+picks cuda/mps/cpu. Unlabeled matches previously failed on the first `tracks` insert (no
+`matches` row) and in `pipeline.evaluate` (divide by zero); both fixed.
+
 **2026-09-07 local improvements (uncommitted):** See
 [`docs/ACCURACY_IMPROVEMENTS.md`](docs/ACCURACY_IMPROVEMENTS.md) and
 [`docs/RELIABILITY_IMPROVEMENTS.md`](docs/RELIABILITY_IMPROVEMENTS.md).
@@ -311,8 +319,8 @@ The match video is `data/raw/india_open_2022_final.mp4` (720p, 30fps, gitignored
   BWF upload `https://youtu.be/7_O5r9CLOVw`.
 - **Coordinate frame:** origin at one outer court corner, X across 6.10 m width, Y along
   13.40 m length, net at Y=6.70 m, metres. (`src/badminton/court.py`)
-- **Homography:** hand-calibrated from 4 outer corners (read off gridded crops; there is
-  **no court-line detection**). Stored in `config/matches.yaml`. Corners px:
+- **Homography:** hand-calibrated from 4 outer corners, and **wrong for this match**
+  (`docs/CALIBRATION.md`); new matches use `auto_calibrate.py`. Stored in `config/matches.yaml`. Corners px:
   nL(185,658) nR(1010,653) fR(858,277) fL(372,278).
 - **Frame offset:** our video frame = ShuttleSet frame + 6 (validation uses offset −6/−7).
 - **Foot/ground point:** `ankle_y + 0.65*(bbox_bottom_y − ankle_y)`, lateral x from ankles
@@ -337,7 +345,11 @@ Everything is partitioned by `match_id`. The dashboard reads a **Match** from th
 | `db.py` | DuckDB connect (`read_only` param), `init_db` from schema |
 | `config.py` | load/save `config/matches.yaml` |
 | `fetch_video.py` | yt-dlp download + frame grab |
-| `calibrate_court.py` | interactive 4-corner picker (GUI) → homography |
+| `calibrate_court.py` | interactive 4-corner picker (GUI) → homography; fallback for `auto_calibrate.py` |
+| `auto_calibrate.py` | court lines → homography, no clicks; refuses weak fits |
+| `reproject.py` | move stored tracks + config onto corrected corners, no re-tracking |
+| `add_match.py` | resumable, timed URL → dashboard runner |
+| `device.py` | cuda → mps → cpu selection |
 | `shuttleset.py` | import ShuttleSet22 CSVs → `strokes` (CN→EN shot map) |
 | `detect.py` | YOLO pose + ByteTrack → `tracks`; `process_video` (continuous, `--stride`), `process_frames` (sparse). `ground_point`/`FOOT_BLEND`. |
 | `validate.py` | compare our tracks vs ShuttleSet labels → median error (m) |
@@ -424,8 +436,9 @@ Everything is partitioned by `match_id`. The dashboard reads a **Match** from th
    (`-f "bv*[height=720][ext=mp4]"`) — label pixels assume the 1280×720 frame. Avoid
    matches whose ShuttleSet dir ends in `_Trim` (frame numbers won't match full uploads).
 5. Homography: ShuttleSet22 DOES ship `set/homography.csv` (matrix → their ~49.2 px/m viz
-   canvas + 4 corner picks) — use the corners only as a STARTING GUESS; they were ±10–70 px
-   off on both matches checked. Read true outer-corner px off gridded zoom crops (no GUI
+   canvas + 4 corner picks) — their corners turned out within ~10 px of the painted court on
+   India and AE WS; it was OUR picks that were off (`docs/CALIBRATION.md`). Prefer
+   `auto_calibrate`. Otherwise: Read true outer-corner px off gridded zoom crops (no GUI
    needed), build H with `cv2.getPerspectiveTransform`, save via `config.update_match`,
    then verify by projecting `viz._segments()` onto frames from BOTH sets (also catches
    camera moves).
