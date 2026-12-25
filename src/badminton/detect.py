@@ -18,6 +18,7 @@ import argparse
 import numpy as np
 
 from . import config, court, db
+from .device import best as best_device
 
 # COCO-17 ankle keypoint indices
 L_ANKLE, R_ANKLE = 15, 16
@@ -55,7 +56,7 @@ def ground_point(box_xywh: np.ndarray, kxy: np.ndarray, kcf: np.ndarray,
 
 def process_video(match_id: str, model_name: str = "yolo11x-pose.pt",
                   start_frame: int = 0, max_frames: int | None = None,
-                  device: str = "mps", imgsz: int = 1280, margin: float = 0.7,
+                  device: str | None = None, imgsz: int = 1280, margin: float = 0.7,
                   stride: int = 1) -> int:
     if start_frame < 0 or stride < 1 or (max_frames is not None and max_frames < 1):
         raise ValueError("start_frame must be nonnegative; stride and max_frames must be positive")
@@ -68,6 +69,7 @@ def process_video(match_id: str, model_name: str = "yolo11x-pose.pt",
     H = np.array(m["homography"], dtype=np.float32).reshape(3, 3)
     video = config.REPO_ROOT / m["video_path"]
 
+    device = device or best_device()
     model = YOLO(model_name)
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
@@ -132,6 +134,7 @@ def process_video(match_id: str, model_name: str = "yolo11x-pose.pt",
         raise OSError(f"incomplete video chunk: decoded {n_frames}/{expected_frames} frames from {video}")
     # take the write lock only now (seconds), so the dashboard can read during the run
     with db.transaction() as con:
+        db.ensure_match(con, match_id)
         # A failed/early decode must not erase the unprocessed remainder of a chunk.
         con.execute("DELETE FROM tracks WHERE match_id=? AND frame_num>=? AND frame_num<?",
                     [match_id, start_frame, frame_idx])
@@ -147,7 +150,7 @@ def process_video(match_id: str, model_name: str = "yolo11x-pose.pt",
 
 
 def process_frames(match_id: str, frames: list[int], model_name: str = "yolo11x-pose.pt",
-                   device: str = "mps", imgsz: int = 1280, margin: float = 0.7) -> int:
+                   device: str | None = None, imgsz: int = 1280, margin: float = 0.7) -> int:
     """Single-frame pose on an explicit (sorted) frame list — for match-wide validation
     at the labeled stroke frames. No tracking; consecutive frames avoid re-seeking."""
     frames = sorted(set(frames))
@@ -160,6 +163,7 @@ def process_frames(match_id: str, frames: list[int], model_name: str = "yolo11x-
 
     m = config.get_match(match_id)
     H = np.array(m["homography"], dtype=np.float32).reshape(3, 3)
+    device = device or best_device()
     model = YOLO(model_name)
     cap = cv2.VideoCapture(str(config.REPO_ROOT / m["video_path"]))
     if not cap.isOpened():
@@ -202,6 +206,7 @@ def process_frames(match_id: str, frames: list[int], model_name: str = "yolo11x-
     if not decoded:
         raise OSError(f"no requested frames decoded from {m['video_path']}")
     with db.transaction() as con:
+        db.ensure_match(con, match_id)
         con.execute("DELETE FROM tracks WHERE match_id=? AND frame_num IN (SELECT unnest(?))",
                     [match_id, decoded])
         if rows:
@@ -218,7 +223,7 @@ def main() -> None:
     ap.add_argument("--model", default="yolo11x-pose.pt")
     ap.add_argument("--start-frame", type=int, default=0)
     ap.add_argument("--max-frames", type=int, default=None)
-    ap.add_argument("--device", default="mps")
+    ap.add_argument("--device", default=None, help="default: cuda, else mps, else cpu")
     ap.add_argument("--imgsz", type=int, default=1280)
     ap.add_argument("--margin", type=float, default=0.7)
     ap.add_argument("--stride", type=int, default=1)

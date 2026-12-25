@@ -1,7 +1,7 @@
 """Shuttle tracking via TrackNetV3 (vendored at third_party/TrackNetV3) → `shuttle` table.
 
 We run the upstream predict.py UNMODIFIED via runpy, after monkeypatching:
-- Tensor.cuda / Module.cuda → .to(mps|cpu)   (their code hardcodes .cuda())
+- Tensor.cuda / Module.cuda → .to(cuda|mps|cpu)   (their code hardcodes .cuda())
 - torch.load → map_location='cpu', weights_only=False  (ckpts saved on CUDA, torch 1.10)
 
 Their pipeline: 8-frame sliding window heatmap UNet (with median-background as an extra
@@ -24,7 +24,7 @@ import runpy
 import sys
 from pathlib import Path
 
-from . import config, db
+from . import config, db, device
 
 TRACKNET_DIR = config.REPO_ROOT / "third_party" / "TrackNetV3"
 CKPT_TRACKNET = TRACKNET_DIR / "ckpts" / "TrackNet_best.pt"
@@ -33,10 +33,10 @@ PRED_DIR = config.REPO_ROOT / "data" / "shuttle_pred"
 
 
 def _patch_torch():
-    """Make TrackNetV3's hardcoded .cuda()/torch.load work on MPS/CPU."""
+    """Send TrackNetV3's hardcoded .cuda()/torch.load to the best available device."""
     import torch
 
-    dev = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    dev = torch.device(device.best())
     torch.Tensor.cuda = lambda self, *a, **k: self.to(dev)
     torch.nn.Module.cuda = lambda self, *a, **k: self.to(dev)
     _load = torch.load
@@ -116,6 +116,7 @@ def import_csv(match_id: str, csv_file: Path, frame_offset: int = 0,
 
     lo, hi = replace_window or (rows[0][1], rows[-1][1])
     with db.transaction() as con:
+        db.ensure_match(con, match_id)
         con.execute("DELETE FROM shuttle WHERE match_id=? AND frame_num BETWEEN ? AND ?",
                     [match_id, lo, hi])
         con.executemany(
@@ -169,15 +170,6 @@ def _chunk_ranges(f0: int, f1: int, chunk: int) -> list[tuple[int, int]]:
     return [(c0, min(c0 + chunk - 1, f1)) for c0 in range(f0, f1 + 1, chunk)]
 
 
-def _free_mps() -> None:
-    try:
-        import torch
-        if torch.backends.mps.is_available():
-            torch.mps.empty_cache()
-    except Exception:
-        pass
-
-
 def _covered(match_id: str, c0: int, c1: int) -> int:
     con = db.connect(read_only=True)
     try:
@@ -213,7 +205,7 @@ def track_window(match_id: str, f0: int, f1: int, chunk: int = 1500,
         out_csv = run_tracknet(clip, PRED_DIR / match_id, eval_mode=eval_mode, large_video=False)
         n = import_csv(match_id, out_csv, frame_offset=c0, replace_window=(c0, c1))
         clip.unlink(missing_ok=True)        # chunk mp4 imported; don't hoard disk
-        _free_mps()                          # release MPS cache between chunks (OOM insurance)
+        device.empty_cache()                 # release accelerator cache between chunks (OOM insurance)
         total += n
         done = c1 - f0 + 1
         el = (time.time() - t0) / 60

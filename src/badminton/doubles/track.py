@@ -40,6 +40,7 @@ from math import log
 import numpy as np
 
 from .. import config, court, db
+from ..device import best as best_device
 from ..detect import ground_point  # reuse the singles ground-contact estimator
 
 # Stable slots per court half. Order is the preference order for a fresh assignment.
@@ -287,7 +288,7 @@ def _detections(res, H: np.ndarray, margin: float) -> list[_Det]:
 
 def process_video(match_id: str, model_name: str = "yolo11x-pose.pt",
                   start_frame: int = 0, max_frames: int | None = None,
-                  device: str = "mps", imgsz: int = 1280, margin: float = 0.7,
+                  device: str | None = None, imgsz: int = 1280, margin: float = 0.7,
                   stride: int = 1, conf: float = 0.25) -> int:
     if start_frame < 0 or stride < 1 or (max_frames is not None and max_frames < 1):
         raise ValueError("start_frame must be nonnegative; stride and max_frames must be positive")
@@ -303,6 +304,7 @@ def process_video(match_id: str, model_name: str = "yolo11x-pose.pt",
     H = np.array(m["homography"], dtype=np.float32).reshape(3, 3)
     video = config.REPO_ROOT / m["video_path"]
 
+    device = device or best_device()
     model = YOLO(model_name)
     assigner = SlotAssigner()
 
@@ -370,7 +372,7 @@ def main() -> None:
     ap.add_argument("--model", default="yolo11x-pose.pt")
     ap.add_argument("--start-frame", type=int, default=0)
     ap.add_argument("--max-frames", type=int, default=None)
-    ap.add_argument("--device", default="mps")
+    ap.add_argument("--device", default=None, help="default: cuda, else mps, else cpu")
     ap.add_argument("--imgsz", type=int, default=1280)
     ap.add_argument("--margin", type=float, default=0.7)
     ap.add_argument("--stride", type=int, default=1)

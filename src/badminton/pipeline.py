@@ -308,6 +308,11 @@ def evaluate(match_id: str, train_match: str, verbose: bool = True,
     df = classify(build_strokes(match_id, label_free=label_free, rescue=rescue),
                   train_match, use_bst=use_bst)
     sdf = insights.stroke_df(match_id)
+    if sdf.empty:               # an unlabeled match has nothing to be scored against
+        if verbose:
+            print(f"pipeline strokes: {len(df)} (no labels, so no agreement scores)")
+        return dict(n_label=0, n_pipeline=len(df), n_matched=0, coverage=None, hitter_acc=None,
+                    shot_acc_matched=None, end_to_end_shot=None, df=df)
     smap = insights.rally_side_map(sdf)
 
     off = hits.shuttle_offset(match_id)

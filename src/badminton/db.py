@@ -41,3 +41,19 @@ def transaction(db_path: Path | str = DEFAULT_DB):
         raise
     finally:
         con.close()
+
+
+def ensure_match(con: duckdb.DuckDBPyConnection, match_id: str) -> None:
+    """Create the parent `matches` row that tracks and shuttle reference. Label import makes
+    it for labeled matches; an unlabeled match gets it from its first pipeline write."""
+    from . import config
+
+    if con.execute("SELECT 1 FROM matches WHERE match_id=?", [match_id]).fetchone():
+        return
+    m = config.get_match(match_id)
+    con.execute(
+        "INSERT INTO matches (match_id, discipline, tournament, match_date, video_url, fps, "
+        "camera_view, homography, source) VALUES (?,?,?,?,?,?,'broadcast',?,'pipeline')",
+        [match_id, m.get("discipline"), m.get("tournament"),
+         str(m["match_date"]) if m.get("match_date") else None,
+         m.get("video_url"), m.get("fps"), m.get("homography")])
