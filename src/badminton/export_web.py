@@ -546,21 +546,33 @@ def _rally_coverage(snapshot: dict) -> list[dict]:
     return rows
 
 
+def _has_labels(match_id: str) -> bool:
+    con = db.connect(read_only=True)
+    try:
+        return con.execute("SELECT 1 FROM strokes WHERE match_id=? AND source='shuttleset' LIMIT 1",
+                           [match_id]).fetchone() is not None
+    finally:
+        con.close()
+
+
 def export_showcase(match_id: str, out: Path, skip_slow: bool = False) -> None:
+    """Validation payload. An unlabeled match has no accuracy to report, but its score
+    readings and rally coverage check themselves, so those are still published."""
     from . import segment
+    labeled = _has_labels(match_id)
     sc: dict = dict(heldOut=match_id == "denmark_open_2022_sf")
-    sc["tracking"] = _tracking_validation(match_id)
-    sc["agreement"] = _agreement(match_id)
+    sc["tracking"] = _tracking_validation(match_id) if labeled else None
+    sc["agreement"] = _agreement(match_id) if labeled else None
     sc["ocr"] = _ocr_demo(match_id, out)
     sc["rallyCoverage"] = _rally_coverage(json.loads(labelfree.snapshot_path(match_id).read_text()))
-    if skip_slow:  # keep previously computed slow validations rather than dropping them
+    if labeled and skip_slow:  # keep previously computed slow validations rather than dropping them
         prev_p = out / match_id / "showcase.json"
         if prev_p.exists():
             prev = json.loads(prev_p.read_text())
             for k in ("hits", "segmentation"):
                 if k in prev:
                     sc[k] = prev[k]
-    if not skip_slow:
+    if labeled and not skip_slow:
         hv = hits.validate(match_id, verbose=False)
         sc["hits"] = dict(f1=hv["f1"], precision=hv["precision"], recall=hv["recall"],
                           attribution=hv["attribution_acc"],
@@ -579,6 +591,8 @@ def export_match(match_id: str, out: Path, skip_slow: bool = False) -> dict:
     entry: dict = {}
     for source in ("labels", "ai"):
         try:
+            if source == "labels" and not _has_labels(match_id):
+                continue
             if source == "ai" and not labelfree.available(match_id):
                 continue
             data = export_source(match_id, source, out)
@@ -591,7 +605,9 @@ def export_match(match_id: str, out: Path, skip_slow: bool = False) -> dict:
                              rallies=m["totals"]["rallies"], shots=m["totals"]["shots"])
         except Exception as e:
             print(f"  !! {match_id}/{source}: {e}")
-    if "labels" in sources:
+    if not sources:
+        raise RuntimeError(f"{match_id}: nothing could be exported")
+    if labelfree.available(match_id):
         export_showcase(match_id, out, skip_slow=skip_slow)
     entry["sources"] = sources
     return entry

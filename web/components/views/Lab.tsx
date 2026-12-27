@@ -25,7 +25,7 @@ export default function Lab({ d, id, src }: ViewProps) {
   const stages = useMemo(() => {
     if (!sc) return [];
     return [
-      {
+      sc.tracking && {
         name: "PLAYER TRACKING",
         tech: "YOLO11x-pose + ByteTrack + homography",
         metric: `${sc.tracking.medianM} m`,
@@ -46,7 +46,7 @@ export default function Lab({ d, id, src }: ViewProps) {
         sub: `P ${(sc.hits.precision * 100).toFixed(0)} / R ${(sc.hits.recall * 100).toFixed(0)} ±6 frames · attribution ${(sc.hits.attribution * 100).toFixed(0)}% · landings ${sc.hits.landingMedM ?? "—"} m median`,
         vs: "Precision counts false contacts; recall counts missed labeled contacts",
       },
-      {
+      sc.agreement && {
         name: "SHOT CLASSIFICATION",
         tech: "BST-0 + geometry + contact-height stack",
         metric: sc.agreement.shotAcc == null ? "—" : `${(sc.agreement.shotAcc * 100).toFixed(1)}%`,
@@ -92,7 +92,9 @@ export default function Lab({ d, id, src }: ViewProps) {
           kicker="THE LABEL-FREE CHAIN"
           title="Pipeline stages"
           hint={
-            "Saved validation against ShuttleSet22 human labels. The shot classifier excludes this match from training; detection thresholds and upstream models have separate validation histories."
+            sc && !sc.agreement
+              ? "This match has no human labels, so its accuracy is unknown. See a labeled match for how each stage scores."
+              : "Saved validation against ShuttleSet22 human labels. The shot classifier excludes this match from training; detection thresholds and upstream models have separate validation histories."
           }
         >
           <AiTag text="VALIDATION" />
@@ -250,10 +252,10 @@ export default function Lab({ d, id, src }: ViewProps) {
         </section>
       )}
 
-      <div className="rule" />
+      {sc?.agreement && <div className="rule" />}
 
       {/* agreement vs ground truth */}
-      {sc && (
+      {sc?.agreement && (
         <section>
           <Section
             kicker="AI VS HUMAN LABELS"

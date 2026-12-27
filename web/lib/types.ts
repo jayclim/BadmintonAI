@@ -190,7 +190,8 @@ export interface OcrEvent {
 
 export interface Showcase {
   heldOut: boolean;
-  tracking: { medianM: number; p90M: number; n: number; nearM: number; farM: number };
+  /** null when the match has no human labels to score against */
+  tracking: { medianM: number; p90M: number; n: number; nearM: number; farM: number } | null;
   agreement: {
     nLabel: number; nPipeline: number; nMatched: number;
     coverage: number; hitterAcc: number | null; shotAcc: number | null; e2e: number;
@@ -198,7 +199,7 @@ export interface Showcase {
     precision?: number;
     confusion: { label: string; pred: string; n: number }[];
     recall: { shot: string; recall: number | null; n: number; nLabel?: number; overallRecall?: number }[];
-  };
+  } | null;
   rallyCoverage?: { set: number; expected: number; detected: number; missing: number; unknownWinners: number }[];
   ocr: {
     events: OcrEvent[];
