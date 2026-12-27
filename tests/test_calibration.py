@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import cv2
 import numpy as np
@@ -177,6 +177,51 @@ def test_runner_flags_exist_in_each_stage_cli():
         text = src.read_text()
         for flag in [c for c in cmd[2:] if re.match(r"--", c)]:
             assert f'"{flag}"' in text, f"{name}: {src.name} has no {flag}"
+
+
+def test_refresh_undoes_itself_when_accuracy_or_scores_get_worse():
+    sys.path.insert(0, str(config.REPO_ROOT / "scripts"))
+    import apply_calibration as app
+
+    def result(recovered, final):
+        return {m: dict(n=100, recovered=recovered, joint=recovered, tracking_m=.5, finals={"1": final})
+                for m in app.MATCHES}
+    good, slip, worse = result(.70, [21, 15]), result(.697, [21, 15]), result(.68, [21, 15])
+    assert app.verdict(good, slip) is None
+    assert "recovery" in app.verdict(good, worse)
+    assert "finals" in app.verdict(good, result(.80, [21, 14]))
+
+    def attempt(after, rebuild=lambda: None):
+        with TemporaryDirectory() as tmp:
+            files = [Path(tmp) / n for n in ("x.duckdb", "m.yaml")]
+            for f in files:
+                f.write_text("original")
+
+            def move(m, corners, write=False):
+                if write:
+                    for f in files:
+                        f.write_text("moved")
+                return dict(rows=1, shift_median_m=0., shift_p90_m=0.)
+            scores, stages = iter([good, after]), []
+            with patch.object(app, "protected", lambda: files), patch.object(app, "ROOT", Path(tmp)), \
+                    patch.object(app.reproject, "reproject", move), patch.object(app, "rebuild", rebuild), \
+                    patch.object(app.db, "connect", Mock()), \
+                    patch.object(app, "score", lambda: next(scores)), \
+                    patch.object(app, "stage", lambda *a: stages.append(a)), \
+                    patch.object(app, "CORNERS", config.REPO_ROOT / "docs/calibration_audit.json"), \
+                    patch.object(sys, "argv", ["apply", "--write"]):
+                try:
+                    app.main()
+                    ok = True
+                except SystemExit:
+                    ok = False
+            return ok, {f.read_text() for f in files}, bool(stages)
+
+    def crash():
+        raise KeyboardInterrupt
+    assert attempt(slip) == (True, {"moved"}, True)
+    assert attempt(worse) == (False, {"original"}, False)
+    assert attempt(slip, crash) == (False, {"original"}, False)
 
 
 def test_device_prefers_cuda_then_mps_then_cpu():

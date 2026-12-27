@@ -64,21 +64,16 @@ measures the detector; only the paint can check the calibration.
 `config/matches.yaml` still holds the old corners on purpose. Labels are projected live from
 that file while tracks keep their stored metres, so editing it alone would make them disagree.
 `badminton.reproject` moves both together from the stored pixel positions, with no re-tracking.
-On the machine with the database (`export PYTHONPATH=src`, virtualenv active):
+On the machine with the database:
 
 ```bash
-cp data/db/badminton.duckdb data/db/before-reproject.duckdb && cp config/matches.yaml /tmp/
-for m in india_open_2022_final denmark_open_2022_sf all_england_2022_sf all_england_2022_ws_final; do
-  python -m badminton.reproject $m --corners docs/calibration_audit.json            # dry run
-  python -m badminton.reproject $m --corners docs/calibration_audit.json --write
-done
-rm data/cache/stack_train_*.parquet      # classifier features were built from the old metres
+PYTHONPATH=src .venv/bin/python scripts/apply_calibration.py            # dry run
+PYTHONPATH=src .venv/bin/python scripts/apply_calibration.py --write
 ```
 
-Then, for every match: `pipeline --label-free --write --no-rescue`, `labelfree --build`,
-`pipeline --label-free --write`, `labelfree --build`. Finish with one `export_web`, and
-`render_web_clips.py --force` for the minimaps. Move all four before the first pipeline run,
-because each match's classifier trains on the other three.
+It backs up first, moves all four matches, rebuilds strokes and scores, and prints accuracy
+before and after. If pooled shot recovery drops by more than 0.5 points, or any set final
+changes, it restores the backup. Otherwise it re-renders the clips and exports the web data.
 
 Until then the dashboard's movement, placement and landing numbers for India and the WS final
 carry this error. Whether the correction helps hit, landing or shot accuracy is unmeasured.
