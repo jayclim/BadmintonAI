@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 const NOTES: Record<string, { hard: string; how: string }> = {
   "01": {
     hard:
-      "Every detection passes through one homography per match, and these four were set by clicking corners by hand. A line-fitting calibrator built later showed two of them were wrong: one corner sat by the singles sideline, two on the net tape. Validation had missed it because labels and tracks went through the same homography. Court positions for the India Open final and the All England women's final still carry that error until they are regenerated.",
+      "Every detection passes through one homography per match, and these four were set by clicking corners by hand. A line-fitting calibrator built later showed two of them were wrong: one corner sat by the singles sideline, two on the net tape. Validation had missed it because labels and tracks went through the same homography. All four matches have since been re-projected onto the automatic fit, and every number on this site is measured on it.",
     how:
       "Pose gives ankles, but ankles float above the floor and bias depth. The ground point blends the ankle down toward the box bottom (0.65 of the way), which is what pulls far-court error from metres to centimetres.",
   },

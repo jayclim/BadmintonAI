@@ -94,7 +94,7 @@ export default function CourtView({ d, src, goRally }: ViewProps) {
 
       <section>
         <Section
-          kicker="FROM THE CV TRACKS — VALIDATED ±0.57 m"
+          kicker="FROM THE CV TRACKS"
           title="Movement and court coverage"
           hint="Per-player movement, correctly re-attributed each set as players swap ends. Heat shown on each player's own half, net at the top. Recovery = average distance from the ideal base — lower is better discipline."
         />

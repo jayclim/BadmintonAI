@@ -112,7 +112,9 @@ def video(available=(), total=100, opened=True):
     cv2 = SimpleNamespace(VideoCapture=Capture, CAP_PROP_POS_FRAMES=1, CAP_PROP_FRAME_COUNT=2)
     match = {"homography": [1, 0, 0, 0, 1, 0, 0, 0, 1], "video_path": "test.mp4"}
     with patch.dict("sys.modules", {"cv2": cv2, "ultralytics": SimpleNamespace(YOLO=lambda _: model)}), \
-            patch.object(detect.config, "get_match", return_value=match):
+            patch.object(detect.config, "get_match", return_value=match), \
+            patch.object(detect, "best_device", return_value="cpu"), \
+            patch.object(track, "best_device", return_value="cpu"):  # real torch import crashes with cv2 mocked
         yield
 
 

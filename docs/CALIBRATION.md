@@ -61,7 +61,8 @@ measures the detector; only the paint can check the calibration.
 
 ## Applying the correction
 
-`config/matches.yaml` still holds the old corners on purpose. Labels are projected live from
+`config/matches.yaml` now holds the automatic corners (`calibration: auto`), with the old ones kept
+as `court_corners_hand_px`. Never edit them by hand: labels are projected live from
 that file while tracks keep their stored metres, so editing it alone would make them disagree.
 `badminton.reproject` moves both together from the stored pixel positions, with no re-tracking.
 On the machine with the database:
@@ -75,5 +76,20 @@ It backs up first, moves all four matches, rebuilds strokes and scores, and prin
 before and after. If pooled shot recovery drops by more than 0.5 points, or any set final
 changes, it restores the backup. Otherwise it re-renders the clips and exports the web data.
 
-Until then the dashboard's movement, placement and landing numbers for India and the WS final
-carry this error. Whether the correction helps hit, landing or shot accuracy is unmeasured.
+### Applied 2026-12-27
+
+Run on the four matches (backup and `result.json` in `data/db/backup-20261227-134113/`). Set
+finals unchanged on all four; hit F1, hitter attribution and rally F1 unchanged.
+
+| Match | End to end, before → after | Shot accuracy | Tracking error | Landing error |
+|---|---:|---:|---:|---:|
+| India Open final | 67.0% → 69.4% | 75.7% → 78.3% | 0.57 → 0.55 m | 0.55 → 0.53 m |
+| Denmark Open SF | 75.1% → 74.7% | 88.3% → 87.8% | 0.67 → 0.66 m | 1.12 → 1.12 m |
+| All England SF | 71.0% → 71.0% | 80.6% → 80.6% | 0.64 → 0.64 m | 0.69 → 0.69 m |
+| All England WS final | 69.7% → 73.7% | 77.4% → 81.9% | 0.45 → 0.50 m | 0.40 → 0.52 m |
+| **Pooled (3,907 strokes)** | **70.4% → 71.7%** | | | |
+
+The two matches with bad corners gained the most. The WS final's tracking and landing errors got
+worse, as predicted above: the wrong homography had been flattering them. Denmark's −0.4 points
+is within the gate; its corners moved little, so that change is mostly the leave-one-out shot
+classifier retraining on three re-projected matches.

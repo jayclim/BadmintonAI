@@ -6,7 +6,7 @@ reads the scoreboard and segments rallies, then serves the result as an analytic
 with an annotated clip for every rally. No stroke labels are used at inference time, and the
 output is scored against ShuttleSet22 annotations, including on a held-out match.
 
-**Result: 70.4% of 3,907 human-labeled strokes are recovered with the right shot type**, end to
+**Result: 71.7% of 3,907 human-labeled strokes are recovered with the right shot type**, end to
 end from video, across four matches.
 
 **Live: [badminton.jaydenclim.com](https://badminton.jaydenclim.com)**
@@ -27,24 +27,26 @@ held out on every match. Same figures as the site's Validation view (`showcase.j
 
 | Stage | Method | India (tuned) | Denmark (held out) | AE SF | AE WS final |
 |---|---|---|---|---|---|
-| Player tracking → court metres (median error) | YOLO11x-pose + ByteTrack + homography | **0.57 m** | **0.67 m** | 0.64 m | 0.45 m |
+| Player tracking → court metres (median error) | YOLO11x-pose + ByteTrack + homography | **0.55 m** | **0.66 m** | 0.64 m | 0.50 m |
 | Shuttle tracking | TrackNetV3 (vendored, MPS-patched) | **99.8%** of labeled hit points | — | — | — |
 | Hit detection | velocity kinks ∪ reversals ∪ serve onset ∪ wrist speed | **F1 88.8** | **F1 87.1** | F1 86.8 | F1 88.1 |
 | Hitter attribution | nearest tracked wrist | **90.4%** | **95.0%** | 88.9% | 94.5% |
-| Landing position (median error) | trajectory floor point → homography | **0.55 m** | **1.12 m** | 0.69 m | 0.40 m |
-| Shot classification (10 classes, matched contacts) | stacked HistGB: BST-0 probs + geometry + contact height | **75.7%** | **88.3%** | 80.6% | 77.4% |
+| Landing position (median error) | trajectory floor point → homography | **0.53 m** | **1.12 m** | 0.69 m | 0.52 m |
+| Shot classification (10 classes, matched contacts) | stacked HistGB: BST-0 probs + geometry + contact height | **78.3%** | **87.8%** | 80.6% | 81.9% |
 | Rally segmentation | camera runs + restart splitting + score-driven rescue | **F1 97.6** | **F1 94.0** | F1 94.2 | F1 88.2 |
-| **End to end**: labeled strokes reproduced with the right shot | the whole chain, no labels | **67.0%** | **75.1%** | 71.0% | 69.7% |
+| **End to end**: labeled strokes reproduced with the right shot | the whole chain, no labels | **69.4%** | **74.7%** | 71.0% | 73.7% |
 
 Of the strokes the chain finds (86–90% of all labeled strokes), 96–99% are attributed to the
 right player, and the scoreboard decoder reproduces every set's final score exactly on all
 four matches.
 
-**Known calibration error.** The hand-picked court corners behind the India Open and All England
-WS final columns are wrong, by up to 63 px. Corrected, tracking error is 0.55 m and 0.50 m
-(published: 0.57 and 0.45). The other rows and the live site still use the old corners until the
-database is re-projected. How it was found, and why validation missed it:
-[`docs/CALIBRATION.md`](docs/CALIBRATION.md).
+**Calibration correction.** The hand-picked court corners behind the India Open and All England
+WS final were wrong, by up to 63 px. All four matches now use the automatic fit, and every number
+above is measured on it. Pooled end to end went 70.4% → 71.7%: India +2.4 and WS final +4.0
+points, Denmark −0.4, AE SF unchanged. It is not all gain: on the WS final, tracking error rose
+0.45 → 0.50 m and landing error 0.40 → 0.52 m, because the old corners flattered that match (both
+tracks and labels went through the same wrong homography). How it was found, and why validation
+missed it: [`docs/CALIBRATION.md`](docs/CALIBRATION.md).
 
 ### Where it fails
 
@@ -52,16 +54,16 @@ Pooled over the four matches, counting undetected contacts as failures:
 
 | Shot | Labeled | Recovered | Most common confusion |
 |---|---:|---:|---|
-| Clear | 320 | 89% | lift |
+| Clear | 320 | 91% | lift / push (tied) |
 | Lift | 604 | 89% | push |
-| Net shot | 979 | 84% | block |
+| Net shot | 979 | 86% | block |
 | Smash | 453 | 71% | drop |
-| Block | 508 | 64% | net shot |
-| Drop | 313 | 63% | smash |
-| Short serve | 229 | 53% | high serve |
-| High serve | 53 | 34% | short serve |
-| Push | 248 | 33% | lift |
-| Drive | 130 | 28% | drop |
+| Block | 508 | 66% | net shot |
+| Drop | 313 | 66% | smash |
+| Short serve | 229 | 56% | net shot |
+| High serve | 53 | 43% | short serve |
+| Drive | 130 | 34% | drop |
+| Push | 248 | 31% | lift |
 
 - **Push and drive** are the weak classes. Push is read as lift about as often as it is read
   correctly; the two differ mainly in how high the shuttle travels.

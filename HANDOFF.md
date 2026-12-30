@@ -10,8 +10,9 @@ lives in `docs/` and the inline docstrings; this file is the map + the hard-won 
 
 **2026-12-25 court calibration:** `auto_calibrate.py` finds the court from its painted lines.
 It showed that the stored corners for India (singles sideline) and AE WS final (net tape) are
-WRONG; see [`docs/CALIBRATION.md`](docs/CALIBRATION.md) for the evidence and the commands that
-fix the DB. Not yet applied: needs the DuckDB. Never edit a tracked match's homography in
+WRONG; see [`docs/CALIBRATION.md`](docs/CALIBRATION.md). **Applied 2026-12-27** with
+`scripts/apply_calibration.py --write` (backup: `data/db/backup-20261227-134113/`, with
+`result.json`): pooled end to end 70.4% → 71.7%, all set finals unchanged. Never edit a tracked match's homography in
 `matches.yaml` directly; use `reproject.py`. `add_match.py` runs the whole chain; `device.py`
 picks cuda/mps/cpu. Unlabeled matches previously failed on the first `tracks` insert (no
 `matches` row) and in `pipeline.evaluate` (divide by zero); both fixed.
@@ -319,9 +320,9 @@ The match video is `data/raw/india_open_2022_final.mp4` (720p, 30fps, gitignored
   BWF upload `https://youtu.be/7_O5r9CLOVw`.
 - **Coordinate frame:** origin at one outer court corner, X across 6.10 m width, Y along
   13.40 m length, net at Y=6.70 m, metres. (`src/badminton/court.py`)
-- **Homography:** hand-calibrated from 4 outer corners, and **wrong for this match**
-  (`docs/CALIBRATION.md`); new matches use `auto_calibrate.py`. Stored in `config/matches.yaml`. Corners px:
-  nL(185,658) nR(1010,653) fR(858,277) fL(372,278).
+- **Homography:** automatic fit (`calibration: auto` in `config/matches.yaml`) since
+  2026-12-27; the old hand corners were wrong for this match (`docs/CALIBRATION.md`) and are kept
+  as `court_corners_hand_px`. Corners px: nL(192,655) nR(1073,656) fR(848,274) fL(400,272).
 - **Frame offset:** our video frame = ShuttleSet frame + 6 (validation uses offset −6/−7).
 - **Foot/ground point:** `ankle_y + 0.65*(bbox_bottom_y − ankle_y)`, lateral x from ankles
   (`FOOT_BLEND=0.65` in `detect.py`) — minimizes the ankle-above-ground depth bias.
