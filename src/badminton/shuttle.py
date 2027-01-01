@@ -20,7 +20,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
 import runpy
+import subprocess
 import sys
 from pathlib import Path
 
@@ -180,32 +182,55 @@ def _covered(match_id: str, c0: int, c1: int) -> int:
 
 
 def track_window(match_id: str, f0: int, f1: int, chunk: int = 1500,
-                 resume: bool = False, eval_mode: str = "weight") -> int:
+                 resume: bool = False, eval_mode: str = "weight",
+                 isolate: bool | None = None) -> int:
     """Chunked shuttle tracking over [f0, f1]: each chunk is cut → predicted → imported →
     its clip deleted, so progress is checkpointed (commit per chunk) and logged. With
-    resume, chunks already present in the shuttle table are skipped. Mirrors
-    scripts/parse_match.py's resumable chunk loop.
-
-    ponytail: a chunk is atomic enough — import (DELETE+INSERT) runs in seconds at the
-    chunk's end, the kill risk is the multi-minute predict, so a re-run just redoes the
-    not-yet-imported chunk. Don't wrap it in an explicit transaction."""
+    resume, only chunks with complete frame coverage are skipped; partial chunks are
+    re-run atomically. On MPS, multi-chunk runs default to one fresh subprocess per
+    chunk so unified memory is released between chunks."""
     import time
     chunks = _chunk_ranges(f0, f1, chunk)
+    if isolate is None:
+        isolate = device.best() == "mps" and len(chunks) > 1
     span, total, t0 = f1 - f0 + 1, 0, time.time()
     print(f"[shuttle] {match_id}: {len(chunks)} chunks over frames {f0}-{f1} "
-          f"(chunk={chunk}, resume={resume})", flush=True)
+          f"(chunk={chunk}, resume={resume}, isolate={isolate})", flush=True)
     for i, (c0, c1) in enumerate(chunks, 1):
-        if resume and _covered(match_id, c0, c1) > 0:
-            print(f"[shuttle] [{i}/{len(chunks)}] skip {c0}-{c1} (already tracked)", flush=True)
-            continue
-        clip = cut_exact(match_id, c0, c1)
-        # large_video=False (non-streaming): the streaming reader crashes at clip boundaries
-        # (upstream dataset.py frame_list[-1] on empty). Memory is bounded by keeping --chunk
-        # small: a 720p frame is ~2.76MB, so 1500 frames ~= 4GB. ponytail: shrink --chunk if OOM.
-        out_csv = run_tracknet(clip, PRED_DIR / match_id, eval_mode=eval_mode, large_video=False)
-        n = import_csv(match_id, out_csv, frame_offset=c0, replace_window=(c0, c1))
-        clip.unlink(missing_ok=True)        # chunk mp4 imported; don't hoard disk
-        device.empty_cache()                 # release accelerator cache between chunks (OOM insurance)
+        expected = c1 - c0 + 1
+        if resume:
+            cov = _covered(match_id, c0, c1)
+            if cov == expected:
+                print(f"[shuttle] [{i}/{len(chunks)}] skip {c0}-{c1} (already tracked)", flush=True)
+                continue
+            if cov > 0:
+                print(f"[shuttle] [{i}/{len(chunks)}] partial {c0}-{c1} ({cov}/{expected}); re-running",
+                      flush=True)
+        if isolate and len(chunks) > 1:
+            env = dict(os.environ)
+            src_dir = str(config.REPO_ROOT / "src")
+            existing = env.get("PYTHONPATH", "")
+            if src_dir not in existing.split(os.pathsep):
+                env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{existing}" if existing else src_dir
+            subprocess.run(
+                [sys.executable, "-m", "badminton.shuttle", match_id,
+                 "--window", str(c0), str(c1), "--chunk", str(chunk),
+                 "--eval-mode", eval_mode, "--in-process"],
+                cwd=config.REPO_ROOT, env=env, check=True)
+            cov = _covered(match_id, c0, c1)
+            if cov != expected:
+                raise RuntimeError(
+                    f"incomplete shuttle window {c0}-{c1}: {cov}/{expected} frames")
+            n = cov
+        else:
+            clip = cut_exact(match_id, c0, c1)
+            # large_video=False (non-streaming): the streaming reader crashes at clip boundaries
+            # (upstream dataset.py frame_list[-1] on empty). Memory is bounded by keeping --chunk
+            # small: a 720p frame is ~2.76MB, so 1500 frames ~= 4GB. ponytail: shrink --chunk if OOM.
+            out_csv = run_tracknet(clip, PRED_DIR / match_id, eval_mode=eval_mode, large_video=False)
+            n = import_csv(match_id, out_csv, frame_offset=c0, replace_window=(c0, c1))
+            clip.unlink(missing_ok=True)    # chunk mp4 imported; don't hoard disk
+            device.empty_cache()            # release accelerator cache between chunks (OOM insurance)
         total += n
         done = c1 - f0 + 1
         el = (time.time() - t0) / 60
@@ -231,6 +256,11 @@ if __name__ == "__main__":
     ap.add_argument("--eval-mode", default="weight",
                     choices=["nonoverlap", "average", "weight"],
                     help="temporal ensemble mode (nonoverlap = 8x faster, less accurate)")
+    iso = ap.add_mutually_exclusive_group()
+    iso.add_argument("--isolate", action="store_true",
+                     help="run each chunk in a fresh subprocess to reclaim accelerator memory")
+    iso.add_argument("--in-process", action="store_true",
+                     help="run all chunks in the current process (overrides MPS default)")
     args = ap.parse_args()
     if args.clip:                            # single small clip — no chunking needed
         track_video(args.match_id, clip=args.clip, frame_offset=args.start_frame,
@@ -243,4 +273,6 @@ if __name__ == "__main__":
             cap = cv2.VideoCapture(str(config.REPO_ROOT / config.get_match(args.match_id)["video_path"]))
             f0, f1 = 0, int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) - 1
             cap.release()
-        track_window(args.match_id, f0, f1, args.chunk, args.resume, args.eval_mode)
+        isolate = True if args.isolate else (False if args.in_process else None)
+        track_window(args.match_id, f0, f1, args.chunk, args.resume, args.eval_mode,
+                     isolate=isolate)

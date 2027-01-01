@@ -28,6 +28,8 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import numpy as np
 import pandas as pd
@@ -45,6 +47,76 @@ def snapshot_path(match_id: str):
 
 def available(match_id: str) -> bool:
     return snapshot_path(match_id).exists()
+
+
+def _clean_winner(val) -> str | None:
+    return val if isinstance(val, str) and val in ("top", "bot") else None
+
+
+def _repair_events(ev: pd.DataFrame) -> pd.DataFrame:
+    """Drop 0/8 OCR spikes before assigning events to rallies, recomputing jump/winner."""
+    if ev.empty:
+        return ev.copy()
+    reads = [(int(e["set_no"]), int(e["top"]), int(e["bot"]), pos)
+             for pos, (_, e) in enumerate(ev.iterrows())]
+    kept_pos = [pos for *_, pos in score_seq.repair(reads)]
+    clean = ev.iloc[kept_pos].copy().reset_index(drop=True)
+    jumps: list[int | None] = []
+    winners: list[str | None] = []
+    prev = None
+    for _, e in clean.iterrows():
+        cur = (int(e["set_no"]), int(e["top"]), int(e["bot"]))
+        if prev is None or cur[0] != prev[0]:
+            jumps.append(None)
+            winners.append(None)
+        else:
+            dt_, db_ = cur[1] - prev[1], cur[2] - prev[2]
+            jumps.append(max(dt_, db_))
+            winners.append("top" if dt_ > 0 and db_ == 0 else
+                           "bot" if db_ > 0 and dt_ == 0 else None)
+        prev = cur
+    clean["jump"] = jumps
+    clean["winner"] = winners
+    return clean
+
+
+def _fill_unassigned_sets(rows: list[dict], default_set: int) -> None:
+    """Assign set_no to unassigned rallies, splitting set transitions at the largest gap."""
+    assigned_idx = [i for i, r in enumerate(rows) if r["set_no"] is not None]
+    if not assigned_idx:
+        for r in rows:
+            r["set_no"] = default_set
+        return
+    for i in range(0, assigned_idx[0]):
+        rows[i]["set_no"] = rows[assigned_idx[0]]["set_no"]
+    for i in range(assigned_idx[-1] + 1, len(rows)):
+        rows[i]["set_no"] = rows[assigned_idx[-1]]["set_no"]
+    for lo, hi in zip(assigned_idx, assigned_idx[1:]):
+        if hi == lo + 1:
+            continue
+        if rows[lo]["set_no"] == rows[hi]["set_no"]:
+            for i in range(lo + 1, hi):
+                rows[i]["set_no"] = rows[lo]["set_no"]
+        else:
+            split = max(range(lo + 1, hi + 1),
+                        key=lambda k: rows[k]["f0"] - rows[k - 1]["f1"])
+            for i in range(lo + 1, split):
+                rows[i]["set_no"] = rows[lo]["set_no"]
+            for i in range(split, hi):
+                rows[i]["set_no"] = rows[hi]["set_no"]
+
+
+def _write_json(path: Path, obj: dict) -> None:
+    payload = json.dumps(obj, indent=1, allow_nan=False)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
+        tmp_path = Path(tmp.name)
+        try:
+            tmp.write(payload)
+            tmp.close()
+            tmp_path.replace(path)
+        finally:
+            tmp_path.unlink(missing_ok=True)
 
 
 # ------------------------------------------------------------------ build
@@ -79,7 +151,11 @@ def hole_intervals(match_id: str, max_len: int = 3600) -> list[tuple[int, int]]:
     if not available(match_id):
         return []
     snap = json.loads(snapshot_path(match_id).read_text())
-    ev = snap.get("events") or []
+    raw_ev = snap.get("events") or []
+    reads = [(int(e["set_no"]), int(e["top"]), int(e["bot"]), pos)
+             for pos, e in enumerate(raw_ev)]
+    kept = [pos for *_, pos in score_seq.repair(reads)]
+    ev = [raw_ev[pos] for pos in kept]
     # Budget rescues by the DEFICIT the decoder measured per set. Orphan events
     # also arise from event-binding greed with no rally actually missing —
     # un-budgeted rescue turned denmark's {0,+1} into {-2,-2} (5 spurious
@@ -158,10 +234,14 @@ def build(match_id: str, verbose: bool = True, rescan: bool = False,
     if not len(ev):
         raise RuntimeError("score OCR produced no events for this match")
 
+    # Filter transient OCR spikes (e.g. 0/8 confusion) before rally assignment so
+    # bogus readings never bind to a rally score or trigger rescue windows.
+    ev_clean = _repair_events(ev)
+
     # --- assign each score event to the latest already-ended unassigned rally
     assigned: dict[int, dict] = {}        # rally index -> event row
     unassigned = list(ral.index)
-    for _, e in ev.iterrows():
+    for _, e in ev_clean.iterrows():
         cands = [i for i in unassigned if ral.loc[i, "f1"] <= int(e["frame"])]
         if not cands:
             continue
@@ -172,7 +252,7 @@ def build(match_id: str, verbose: bool = True, rescan: bool = False,
 
     # --- which row wins the match -> that row is 'A' (ShuttleSet convention)
     set_final: dict[int, tuple[int, int]] = {}
-    for _, e in ev.iterrows():
+    for _, e in ev_clean.iterrows():
         set_final[int(e["set_no"])] = (int(e["top"]), int(e["bot"]))
     top_sets = sum(t > b for t, b in set_final.values())
     bot_sets = sum(b > t for t, b in set_final.values())
@@ -189,12 +269,12 @@ def build(match_id: str, verbose: bool = True, rescan: bool = False,
     for i in ral.index:
         e = assigned.get(i)
         par = ral.loc[i, "parity_even"]
+        w = None if e is None else _clean_winner(e["winner"])
         rows.append(dict(
             rally_key=int(ral.loc[i, "rally_key"]),
             f0=int(ral.loc[i, "f0"]), f1=int(ral.loc[i, "f1"]),
             set_no=int(e["set_no"]) if e is not None else None,
-            winner=(None if e is None or e["winner"] is None
-                    else ("A" if e["winner"] == row_a else "B")),
+            winner=(None if w is None else ("A" if w == row_a else "B")),
             score_a=int(e["top"] if row_a == "top" else e["bot"]) if e is not None else None,
             score_b=int(e["bot"] if row_a == "top" else e["top"]) if e is not None else None,
             ocr=e is not None,
@@ -202,11 +282,9 @@ def build(match_id: str, verbose: bool = True, rescan: bool = False,
                         if ral.loc[i, "serve_side"] in ("near", "far") else None),
             parity_even=None if pd.isna(par) else bool(par),
         ))
-    # rallies without an event inherit the set of the next assigned rally
-    for i in range(len(rows) - 1, -1, -1):
-        if rows[i]["set_no"] is None:
-            rows[i]["set_no"] = rows[i + 1]["set_no"] if i + 1 < len(rows) \
-                else max(set_final)
+    # rallies without an event inherit across gaps, splitting set transitions at
+    # the largest inter-rally time gap (the game break)
+    _fill_unassigned_sets(rows, max(set_final))
     # sequential display rally_id per set + forward-filled scores
     counter: dict[int, int] = {}
     prev = {sn: (0, 0) for sn in all_sets + [rows[0]["set_no"]]}
@@ -237,7 +315,7 @@ def build(match_id: str, verbose: bool = True, rescan: bool = False,
     # the last DETECTED rally of each game carries that game's true final.
     plog = score_seq.point_log(
         [(int(e["set_no"]), int(e["top"]), int(e["bot"]), i)
-         for i, (_, e) in enumerate(ev.iterrows())])
+         for i, (_, e) in enumerate(ev_clean.iterrows())])
     n_points: dict[int, int] = {}
     for sn, *_ in plog:
         n_points[sn] = n_points.get(sn, 0) + 1
@@ -250,7 +328,8 @@ def build(match_id: str, verbose: bool = True, rescan: bool = False,
     # changepoint — the deciding-game end change when the leader reaches 11.
     votes: dict[int, list[tuple[int, str]]] = {}    # set -> [(rally_id, top_side)]
     for i, e in assigned.items():
-        if e["winner"] is None or e.get("jump") != 1:
+        w = _clean_winner(e["winner"])
+        if w is None or e.get("jump") != 1:
             continue
         j = i + 1                                    # the rally served next
         if j >= len(rows) or rows[j]["set_no"] != rows[i]["set_no"]:
@@ -258,7 +337,7 @@ def build(match_id: str, verbose: bool = True, rescan: bool = False,
         serve_side = ral.loc[j, "serve_side"]
         if serve_side not in ("near", "far"):
             continue
-        top_side = serve_side if e["winner"] == "top" else \
+        top_side = serve_side if w == "top" else \
             ("far" if serve_side == "near" else "near")
         votes.setdefault(rows[j]["set_no"], []).append((rows[j]["rally_id"], top_side))
 
@@ -365,7 +444,7 @@ def build(match_id: str, verbose: bool = True, rescan: bool = False,
                 r["score_a"], r["score_b"] = pa, pb
         else:
             da, db_ = r["score_a"] - pa, r["score_b"] - pb
-            if (da < 0 or db_ < 0) and span_fills.get(sn):
+            if (da < 0 or db_ < 0 or (da == 0 and db_ == 0)) and span_fills.get(sn):
                 k0 = span_fills[sn][0]
                 for k in span_fills[sn]:
                     rows[k]["winner"] = None
@@ -374,7 +453,9 @@ def build(match_id: str, verbose: bool = True, rescan: bool = False,
                 prev[sn] = (rows[k0]["prev_a"], rows[k0]["prev_b"])
                 i = k0
                 continue
-            if r["winner"] is None:
+            if da == 0 and db_ == 0:
+                r["winner"] = None
+            elif r["winner"] is None:
                 if (da, db_) == (1, 0):
                     r["winner"] = "A"
                 elif (da, db_) == (0, 1):
@@ -395,8 +476,15 @@ def build(match_id: str, verbose: bool = True, rescan: bool = False,
         r = in_set[-1]
         r["score_a"], r["score_b"] = fa, fb
         da, db_ = fa - r["prev_a"], fb - r["prev_b"]
-        if da or db_:                     # who took the game-winning rally
-            r["winner"] = "A" if da >= db_ else "B"
+        if (da, db_) == (1, 0):
+            r["winner"] = "A"
+        elif (da, db_) == (0, 1):
+            r["winner"] = "B"
+        elif da > 0 or db_ > 0:
+            if score_seq.is_final(fa, fb) and fa != fb:
+                r["winner"] = "A" if fa > fb else "B"
+            else:
+                r["winner"] = "A" if da >= db_ else "B"
 
     # Per-set summary kept for set-level consumers + the verbose print. This is the side
     # A STARTED the set on, not a majority: the deciding game changes ends at 11, so its
@@ -430,11 +518,10 @@ def build(match_id: str, verbose: bool = True, rescan: bool = False,
                 # raw OCR readings, kept for the dashboard's OCR demo + fast rebuilds
                 events=[dict(frame=int(e["frame"]), set_no=int(e["set_no"]),
                              top=int(e["top"]), bot=int(e["bot"]),
-                             winner=e["winner"], new_set=bool(e["new_set"]),
+                             winner=_clean_winner(e["winner"]), new_set=bool(e["new_set"]),
                              jump=None if pd.isna(e.get("jump")) else int(e["jump"]))
                         for _, e in ev.iterrows()])
-    SNAP_DIR.mkdir(parents=True, exist_ok=True)
-    snapshot_path(match_id).write_text(json.dumps(snap, indent=1))
+    _write_json(snapshot_path(match_id), snap)
     if verbose:
         n_w = sum(r["winner"] is not None for r in rows)
         finals = {sn: max((r["score_a"], r["score_b"]) for r in rows
@@ -607,8 +694,9 @@ def pressure_strokes(sdf: pd.DataFrame, fps: float) -> list[dict]:
     return out
 
 
-def pressure_summary(sdf: pd.DataFrame, fps: float) -> dict:
-    s = pressure_strokes(sdf, fps)
+def pressure_summary(sdf: pd.DataFrame, fps: float,
+                     strokes: list[dict] | None = None) -> dict:
+    s = pressure_strokes(sdf, fps) if strokes is None else strokes
     faced = {"A": [], "B": []}
     applied = {"A": [], "B": []}
     for x in s:
@@ -619,9 +707,11 @@ def pressure_summary(sdf: pd.DataFrame, fps: float) -> dict:
                     n=len(faced[p])) for p in ("A", "B")}
 
 
-def pressure_by_shot(sdf: pd.DataFrame, fps: float, min_n: int = 5) -> dict:
+def pressure_by_shot(sdf: pd.DataFrame, fps: float, min_n: int = 5,
+                     strokes: list[dict] | None = None) -> dict:
     d: dict[str, list] = {}
-    for x in pressure_strokes(sdf, fps):
+    s = pressure_strokes(sdf, fps) if strokes is None else strokes
+    for x in s:
         d.setdefault(x["prev_shot"], []).append(x["req_speed"])
     return {k: round(float(np.mean(v)), 2) for k, v in d.items() if len(v) >= min_n}
 
@@ -652,8 +742,9 @@ def movement_by_player(match_id: str, rdf: pd.DataFrame, rmap: dict) -> dict:
     dist = {"A": 0.0, "B": 0.0}
     secs = {"A": 0.0, "B": 0.0}
     pos = {"A": [], "B": []}
-    for r in rdf.itertuples():
-        series = analytics.player_series(match_id, int(r.f0), int(r.f1))
+    rallies = list(rdf.itertuples())
+    windows = [(int(r.f0), int(r.f1)) for r in rallies]
+    for r, series in zip(rallies, analytics.player_series_for_windows(match_id, windows)):
         rs = rmap.get((int(r.set_no), int(r.rally_id)), {})
         for side, arr in series.items():
             who = next((p for p in ("A", "B") if rs.get(p) == side), None)

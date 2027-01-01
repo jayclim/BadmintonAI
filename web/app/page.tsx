@@ -1,23 +1,9 @@
-import fs from "node:fs";
-import path from "node:path";
 import Link from "next/link";
-import type { IndexData } from "@/lib/types";
-import type { DoublesIndex } from "@/lib/doubles";
 import HeroVideo from "@/components/HeroVideo";
 import HomeRecovery from "@/components/HomeRecovery";
 import ThemeToggle from "@/components/ThemeToggle";
 import { AUTHOR, CHAIN, LINKS } from "@/lib/site";
-
-function readIndex(): IndexData {
-  const p = path.join(process.cwd(), "public", "data", "index.json");
-  return JSON.parse(fs.readFileSync(p, "utf-8"));
-}
-
-function readDoublesIndex(): DoublesIndex {
-  const p = path.join(process.cwd(), "public", "data", "doubles_index.json");
-  if (!fs.existsSync(p)) return { matches: [] };
-  return JSON.parse(fs.readFileSync(p, "utf-8"));
-}
+import { readDoublesIndex, readIndex } from "@/lib/server-index";
 
 export default function Home() {
   const idx = readIndex();

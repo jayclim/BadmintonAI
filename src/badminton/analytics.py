@@ -19,10 +19,54 @@ SS_OFFSET = 6     # video_frame = ss_frame + 6
 
 
 def _smooth(a: np.ndarray, win: int = SMOOTH_WIN) -> np.ndarray:
-    if len(a) < win:
+    if len(a) < win or win <= 1:
         return a
     h = win // 2
-    return np.array([np.median(a[max(0, i - h):i + h + 1]) for i in range(len(a))])
+    out = np.empty(len(a), dtype=float)
+    out[h:len(a) - h] = np.median(
+        np.lib.stride_tricks.sliding_window_view(a, 2 * h + 1), axis=1)
+    for i in range(h):
+        out[i] = np.median(a[:i + h + 1])
+    for i in range(len(a) - h, len(a)):
+        out[i] = np.median(a[i - h:])
+    return out
+
+
+def player_series_for_windows(match_id: str, windows: list[tuple[int, int]],
+                              con=None) -> list[dict[str, np.ndarray]]:
+    """Fetch tracks once for all [f0, f1] windows and slice per window via searchsorted."""
+    if not windows:
+        return []
+    lo = min(int(a) for a, _ in windows)
+    hi = max(int(b) for _, b in windows)
+    own = con is None
+    if own:
+        con = db.connect(read_only=True)
+    try:
+        rows = con.execute(
+            "SELECT frame_num,player_id,court_x,court_y FROM tracks WHERE match_id=? "
+            "AND frame_num BETWEEN ? AND ? ORDER BY frame_num",
+            [match_id, lo, hi]).fetchall()
+    finally:
+        if own:
+            con.close()
+    grouped: dict[str, list] = {"near": [], "far": []}
+    for f, p, x, y in rows:
+        if p in grouped:
+            grouped[p].append((f, x, y))
+    arrays = {p: np.array(v, dtype=float) for p, v in grouped.items() if v}
+    frames = {p: arr[:, 0] for p, arr in arrays.items()}
+    out: list[dict[str, np.ndarray]] = []
+    for a, b in windows:
+        w: dict[str, np.ndarray] = {}
+        for p, arr in arrays.items():
+            f = frames[p]
+            i0 = int(np.searchsorted(f, a, side="left"))
+            i1 = int(np.searchsorted(f, b, side="right"))
+            if i1 > i0:
+                w[p] = arr[i0:i1]
+        out.append(w)
+    return out
 
 
 def player_series(match_id: str, fmin: int, fmax: int) -> dict[str, np.ndarray]:
@@ -84,8 +128,9 @@ def match_aggregate(match_id, fps) -> dict:
                      [match_id]).fetchall()
     con.close()
     dist, secs, pos = defaultdict(float), defaultdict(float), defaultdict(list)
-    for _, _, f0, f1 in rr:
-        for p, arr in player_series(match_id, f0 + SS_OFFSET, f1 + SS_OFFSET).items():
+    windows = [(int(f0) + SS_OFFSET, int(f1) + SS_OFFSET) for _, _, f0, f1 in rr]
+    for series in player_series_for_windows(match_id, windows):
+        for p, arr in series.items():
             if len(arr) < 3:
                 continue
             mt = player_metrics(arr, fps)
@@ -122,11 +167,12 @@ def rallies(match_id: str, fmin: int, fmax: int, fps: float, ss_offset: int = 6)
         spans.setdefault((sn, rid), []).append(f + ss_offset)
 
     out = []
-    for (sn, rid), frames in sorted(spans.items()):
-        a, b = min(frames), max(frames)
-        if b - a < fps * 0.5:          # skip 1-stroke / trivial rallies
-            continue
-        for p, arr in player_series(match_id, a, b).items():
+    items = [(sn, rid, frames, min(frames), max(frames))
+             for (sn, rid), frames in sorted(spans.items())
+             if max(frames) - min(frames) >= fps * 0.5]
+    all_series = player_series_for_windows(match_id, [(a, b) for _, _, _, a, b in items])
+    for (sn, rid, frames, _, _), series in zip(items, all_series):
+        for p, arr in series.items():
             if len(arr) < 3:
                 continue
             mt = player_metrics(arr, fps)

@@ -17,8 +17,8 @@
   ]
  },
  "rallies_missing": {
-  "1": 0,
-  "2": 2
+  "1": -1,
+  "2": 3
  },
  "rallies": [
   {
@@ -330,8 +330,8 @@
    "f0": 35654,
    "f1": 35654,
    "set_no": 1,
-   "winner": "A",
-   "score_a": 16,
+   "winner": null,
+   "score_a": 15,
    "score_b": 4,
    "ocr": false,
    "serve_side": "near",
@@ -353,7 +353,7 @@
    "serve_side": "near",
    "parity_even": true,
    "rally_id": 21,
-   "prev_a": 16,
+   "prev_a": 15,
    "prev_b": 4,
    "side_a": "near"
   },
@@ -411,7 +411,7 @@
    "f1": 38806,
    "set_no": 1,
    "winner": "A",
-   "score_a": 21,
+   "score_a": 20,
    "score_b": 4,
    "ocr": true,
    "serve_side": "far",
@@ -425,17 +425,17 @@
    "rally_key": 25,
    "f0": 39164,
    "f1": 40186,
-   "set_no": 2,
-   "winner": null,
-   "score_a": 0,
-   "score_b": 0,
+   "set_no": 1,
+   "winner": "A",
+   "score_a": 21,
+   "score_b": 4,
    "ocr": false,
    "serve_side": "near",
    "parity_even": true,
-   "rally_id": 1,
-   "prev_a": 0,
-   "prev_b": 0,
-   "side_a": "far"
+   "rally_id": 26,
+   "prev_a": 20,
+   "prev_b": 4,
+   "side_a": "near"
   },
   {
    "rally_key": 26,
@@ -448,7 +448,7 @@
    "ocr": false,
    "serve_side": "far",
    "parity_even": true,
-   "rally_id": 2,
+   "rally_id": 1,
    "prev_a": 0,
    "prev_b": 0,
    "side_a": "far"
@@ -458,13 +458,13 @@
    "f0": 45847,
    "f1": 45919,
    "set_no": 2,
-   "winner": "B",
+   "winner": "A",
    "score_a": 2,
    "score_b": 0,
    "ocr": true,
    "serve_side": "far",
    "parity_even": false,
-   "rally_id": 3,
+   "rally_id": 2,
    "prev_a": 1,
    "prev_b": 0,
    "side_a": "far"
@@ -480,7 +480,7 @@
    "ocr": true,
    "serve_side": "far",
    "parity_even": true,
-   "rally_id": 4,
+   "rally_id": 3,
    "prev_a": 2,
    "prev_b": 0,
    "side_a": "far"
@@ -496,7 +496,7 @@
    "ocr": true,
    "serve_side": "near",
    "parity_even": null,
-   "rally_id": 5,
+   "rally_id": 4,
    "prev_a": 2,
    "prev_b": 1,
    "side_a": "far"
@@ -512,7 +512,7 @@
    "ocr": true,
    "serve_side": "far",
    "parity_even": false,
-   "rally_id": 6,
+   "rally_id": 5,
    "prev_a": 3,
    "prev_b": 1,
    "side_a": "far"
@@ -528,7 +528,7 @@
    "ocr": true,
    "serve_side": "near",
    "parity_even": null,
-   "rally_id": 7,
+   "rally_id": 6,
    "prev_a": 4,
    "prev_b": 1,
    "side_a": "far"
@@ -544,7 +544,7 @@
    "ocr": true,
    "serve_side": "far",
    "parity_even": false,
-   "rally_id": 8,
+   "rally_id": 7,
    "prev_a": 5,
    "prev_b": 1,
    "side_a": "far"
@@ -560,7 +560,7 @@
    "ocr": true,
    "serve_side": "near",
    "parity_even": true,
-   "rally_id": 9,
+   "rally_id": 8,
    "prev_a": 5,
    "prev_b": 2,
    "side_a": "far"
@@ -576,7 +576,7 @@
    "ocr": true,
    "serve_side": "near",
    "parity_even": false,
-   "rally_id": 10,
+   "rally_id": 9,
    "prev_a": 5,
    "prev_b": 3,
    "side_a": "far"
@@ -592,7 +592,7 @@
    "ocr": true,
    "serve_side": "near",
    "parity_even": false,
-   "rally_id": 11,
+   "rally_id": 10,
    "prev_a": 6,
    "prev_b": 3,
    "side_a": "far"
@@ -608,7 +608,7 @@
    "ocr": true,
    "serve_side": "far",
    "parity_even": true,
-   "rally_id": 12,
+   "rally_id": 11,
    "prev_a": 7,
    "prev_b": 4,
    "side_a": "far"
@@ -624,7 +624,7 @@
    "ocr": true,
    "serve_side": "near",
    "parity_even": true,
-   "rally_id": 13,
+   "rally_id": 12,
    "prev_a": 7,
    "prev_b": 5,
    "side_a": "far"
@@ -640,7 +640,7 @@
    "ocr": true,
    "serve_side": "far",
    "parity_even": true,
-   "rally_id": 14,
+   "rally_id": 13,
    "prev_a": 8,
    "prev_b": 5,
    "side_a": "far"
@@ -656,7 +656,7 @@
    "ocr": true,
    "serve_side": "far",
    "parity_even": false,
-   "rally_id": 15,
+   "rally_id": 14,
    "prev_a": 9,
    "prev_b": 5,
    "side_a": "far"
@@ -672,7 +672,7 @@
    "ocr": true,
    "serve_side": "far",
    "parity_even": true,
-   "rally_id": 16,
+   "rally_id": 15,
    "prev_a": 10,
    "prev_b": 5,
    "side_a": "far"
@@ -688,7 +688,7 @@
    "ocr": true,
    "serve_side": "near",
    "parity_even": false,
-   "rally_id": 17,
+   "rally_id": 16,
    "prev_a": 11,
    "prev_b": 5,
    "side_a": "far"
@@ -704,7 +704,7 @@
    "ocr": true,
    "serve_side": "far",
    "parity_even": true,
-   "rally_id": 18,
+   "rally_id": 17,
    "prev_a": 12,
    "prev_b": 5,
    "side_a": "far"
@@ -720,7 +720,7 @@
    "ocr": true,
    "serve_side": "far",
    "parity_even": true,
-   "rally_id": 19,
+   "rally_id": 18,
    "prev_a": 13,
    "prev_b": 5,
    "side_a": "far"
@@ -736,7 +736,7 @@
    "ocr": true,
    "serve_side": "far",
    "parity_even": false,
-   "rally_id": 20,
+   "rally_id": 19,
    "prev_a": 15,
    "prev_b": 5,
    "side_a": "far"
@@ -752,7 +752,7 @@
    "ocr": true,
    "serve_side": "near",
    "parity_even": false,
-   "rally_id": 21,
+   "rally_id": 20,
    "prev_a": 16,
    "prev_b": 5,
    "side_a": "far"
@@ -768,7 +768,7 @@
    "ocr": true,
    "serve_side": "near",
    "parity_even": null,
-   "rally_id": 22,
+   "rally_id": 21,
    "prev_a": 17,
    "prev_b": 6,
    "side_a": "far"
@@ -784,7 +784,7 @@
    "ocr": true,
    "serve_side": "far",
    "parity_even": true,
-   "rally_id": 23,
+   "rally_id": 22,
    "prev_a": 18,
    "prev_b": 6,
    "side_a": "far"
@@ -800,7 +800,7 @@
    "ocr": false,
    "serve_side": "far",
    "parity_even": false,
-   "rally_id": 24,
+   "rally_id": 23,
    "prev_a": 19,
    "prev_b": 6,
    "side_a": "far"
@@ -816,7 +816,7 @@
    "ocr": true,
    "serve_side": "far",
    "parity_even": false,
-   "rally_id": 25,
+   "rally_id": 24,
    "prev_a": 19,
    "prev_b": 6,
    "side_a": "far"
@@ -832,7 +832,7 @@
    "ocr": true,
    "serve_side": "far",
    "parity_even": true,
-   "rally_id": 26,
+   "rally_id": 25,
    "prev_a": 20,
    "prev_b": 7,
    "side_a": "far"
@@ -844,7 +844,7 @@
    "set_no": 1,
    "top": 1,
    "bot": 0,
-   "winner": NaN,
+   "winner": null,
    "new_set": false,
    "jump": null
   },
@@ -1060,7 +1060,7 @@
    "set_no": 2,
    "top": 2,
    "bot": 0,
-   "winner": NaN,
+   "winner": null,
    "new_set": true,
    "jump": null
   },
@@ -1078,7 +1078,7 @@
    "set_no": 2,
    "top": 2,
    "bot": 0,
-   "winner": NaN,
+   "winner": null,
    "new_set": false,
    "jump": 0
   },
@@ -1096,7 +1096,7 @@
    "set_no": 2,
    "top": 2,
    "bot": 1,
-   "winner": NaN,
+   "winner": null,
    "new_set": false,
    "jump": 0
   },

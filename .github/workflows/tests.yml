@@ -44,6 +44,11 @@ jobs:
           PYTHONPATH=src python tests/test_clip_refresh.py
           python tests/test_web_server.py
           PYTHONPATH=src python tests/test_review_eval.py
+          PYTHONPATH=src python tests/test_labelfree.py
+          PYTHONPATH=src python tests/test_benchmark.py
+          PYTHONPATH=src python tests/test_audit_labels.py
+          PYTHONPATH=src python tests/test_audit_rallies.py
+          PYTHONPATH=src python tests/test_audit_run.py
 
   # Separate job: calibration is the one suite that needs OpenCV, and keeping it out of
   # `test` preserves that job's no-heavy-dependencies guard.
@@ -82,4 +87,5 @@ jobs:
           node tests/profiles.cjs
           node tests/review.cjs
           node tests/review-storage.cjs
+          node tests/shot-recovery.cjs
       - run: npm run build

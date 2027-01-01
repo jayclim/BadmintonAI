@@ -269,8 +269,7 @@ def export_source(match_id: str, source: str, out: Path) -> dict:
 
     # ---- insights bundle (all computed on the source's own frames)
     oc = insights.shot_outcome_counts(rdf)
-    notes = insights.coach_notes(match_id, rdf, sdf, names,
-                                 pressure=pressure if source == "ai" else None)
+    notes = insights.coach_notes(match_id, rdf, sdf, names, pressure=pressure)
     sv = insights.serve_stats(rdf)
     mix = (sdf[sdf["shot"].isin(insights.SHOT_ORDER)]
            .groupby(["hitter", "shot"]).size().rename("n").reset_index())
@@ -292,8 +291,7 @@ def export_source(match_id: str, source: str, out: Path) -> dict:
         patterns3=[{**p, "pattern": _disp_seq(p["pattern"]),
                     "keys": [[int(a), int(b)] for a, b in p["keys"]]}
                    for p in insights.patterns(rdf, 3, min_count=3)[:9]],
-        errorPressure=insights.error_pressure(match_id, rdf,
-                                              pressure=pressure if source == "ai" else None),
+        errorPressure=insights.error_pressure(match_id, rdf, pressure=pressure),
         backhand=insights.backhand_stats(sdf, rdf) if source == "labels" else None,
         shotOutcomes=[dict(p=r["player"], shot=_disp(r["shot"]), w=int(r["winners"]),
                            e=int(r["errors"])) for _, r in oc.iterrows()
@@ -303,10 +301,10 @@ def export_source(match_id: str, source: str, out: Path) -> dict:
         responseMatrix=response_matrix(),
         openings=openings(),
         pressureByShot={_disp_text(k): v for k, v in
-                        (tactics.pressure_by_shot(match_id) if source == "labels"
-                         else labelfree.pressure_by_shot(sdf, fps)).items()},
-        pressureSummary=(tactics.pressure_summary(match_id) if source == "labels"
-                         else labelfree.pressure_summary(sdf, fps)),
+                        (tactics.pressure_by_shot(match_id, strokes=pressure) if source == "labels"
+                         else labelfree.pressure_by_shot(sdf, fps, strokes=pressure)).items()},
+        pressureSummary=(tactics.pressure_summary(match_id, strokes=pressure) if source == "labels"
+                         else labelfree.pressure_summary(sdf, fps, strokes=pressure)),
         contactHeight=insights.contact_stats(sdf, rdf),
         lateness=insights.lateness_stats(match_id, sdf, rdf, rmap, off),
     )
@@ -356,6 +354,8 @@ def _commentary(match_id: str):
 # ------------------------------------------------------------------ replay payloads
 
 def _export_replays(match_id, source, sdf, rdf, rmap, off, fps, out: Path):
+    if rdf.empty:
+        return
     con = db.connect(read_only=True)
     sh_off = hits.shuttle_offset(match_id)
     lab = None
@@ -365,23 +365,43 @@ def _export_replays(match_id, source, sdf, rdf, rmap, off, fps, out: Path):
         except Exception:
             lab = None
 
-    for _, r in rdf.iterrows():
-        sn, rid = int(r["set_no"]), int(r["rally_id"])
-        f0, f1 = int(r["f0"]) + off - 15, int(r["f1"]) + off + 45
-        tr = con.execute(
+    windows = [(int(r["f0"]) + off - 15, int(r["f1"]) + off + 45) for _, r in rdf.iterrows()]
+    min_f = min(a for a, _ in windows)
+    max_f = max(b for _, b in windows)
+    try:
+        tr_all = con.execute(
             "SELECT frame_num, player_id, court_x, court_y FROM tracks "
             "WHERE match_id=? AND frame_num BETWEEN ? AND ? ORDER BY frame_num",
-            [match_id, f0, f1]).fetchall()
-        players = {"near": [], "far": []}
-        for f, p, x, y in tr:
-            if p in players:
-                players[p].append([int(f), round(float(x), 2), round(float(y), 2)])
-        sh = con.execute(
+            [match_id, min_f, max_f]).fetchall()
+        sh_all = con.execute(
             "SELECT frame_num, img_x, img_y FROM shuttle WHERE match_id=? AND visible "
             "AND frame_num BETWEEN ? AND ? ORDER BY frame_num",
-            [match_id, f0, f1]).fetchall()
+            [match_id, min_f, max_f]).fetchall()
+    finally:
+        con.close()
 
-        g = sdf[(sdf["set_no"] == sn) & (sdf["rally_id"] == rid)].sort_values("ball_round")
+    tr_frames = np.fromiter((f for f, *_ in tr_all), dtype=np.int64, count=len(tr_all))
+    sh_frames = np.fromiter((f for f, *_ in sh_all), dtype=np.int64, count=len(sh_all))
+    lab_frames = (lab["frame_num"].to_numpy(dtype=np.int64) + sh_off
+                  if lab is not None and len(lab) else None)
+    grouped_strokes = {k: g.sort_values("ball_round")
+                       for k, g in sdf.groupby(["set_no", "rally_id"], sort=False)}
+    replay_dir = out / match_id / "replay" / source
+    written: set[str] = set()
+
+    for (_, r), (f0, f1) in zip(rdf.iterrows(), windows):
+        sn, rid = int(r["set_no"]), int(r["rally_id"])
+        players: dict[str, list] = {"near": [], "far": []}
+        t0 = int(np.searchsorted(tr_frames, f0, side="left"))
+        t1 = int(np.searchsorted(tr_frames, f1, side="right"))
+        for f, p, x, y in tr_all[t0:t1]:
+            if p in players:
+                players[p].append([int(f), round(float(x), 2), round(float(y), 2)])
+        s0 = int(np.searchsorted(sh_frames, f0, side="left"))
+        s1 = int(np.searchsorted(sh_frames, f1, side="right"))
+        sh = [[int(f), round(float(x), 1), round(float(y), 1)] for f, x, y in sh_all[s0:s1]]
+
+        g = grouped_strokes[(sn, rid)]
         hits_l, arcs = [], []
         for _, s in g.iterrows():
             fv = int(s["frame_num"]) + off
@@ -399,19 +419,23 @@ def _export_replays(match_id, source, sdf, rdf, rmap, off, fps, out: Path):
             land = dict(x=round(float(last["land_mx"]), 2), y=round(float(last["land_my"]), 2))
 
         ref = []
-        if lab is not None:
-            lg = lab[(lab["frame_num"] + sh_off >= f0) & (lab["frame_num"] + sh_off <= f1)]
-            ref = [dict(f=int(x["frame_num"]) + sh_off, shot=_disp(x["shot"]))
-                   for _, x in lg.iterrows()]
+        if lab is not None and lab_frames is not None:
+            mask = (lab_frames >= f0) & (lab_frames <= f1)
+            ref = [dict(f=int(f), shot=_disp(sh_t))
+                   for f, sh_t in zip(lab_frames[mask], lab.loc[mask, "shot"])]
 
         payload = dict(fps=fps, f0=f0, f1=f1,
                        smap=rmap.get((sn, rid), {"A": None, "B": None}),
                        near=players["near"], far=players["far"],
-                       shuttle=[[int(f), round(float(x), 1), round(float(y), 1)]
-                                for f, x, y in sh],
+                       shuttle=sh,
                        hits=hits_l, refHits=ref, arcs=arcs, land=land)
-        _write(out / match_id / "replay" / source / f"s{sn}r{rid}.json", payload)
-    con.close()
+        name = f"s{sn}r{rid}.json"
+        _write(replay_dir / name, payload)
+        written.add(name)
+
+    for stale in replay_dir.glob("s*r*.json"):
+        if stale.name not in written:
+            stale.unlink(missing_ok=True)
 
 
 # ------------------------------------------------------------------ showcase
@@ -419,12 +443,14 @@ def _export_replays(match_id, source, sdf, rdf, rmap, off, fps, out: Path):
 def _tracking_validation(match_id: str) -> dict:
     """Median position error vs labeled hitter positions (the Phase-0 number)."""
     sdf = insights.stroke_df(match_id)
+    frames = [int(f) + SS_OFFSET for f in sdf["frame_num"].unique().tolist()]
     con = db.connect(read_only=True)
-    frames = tuple(int(f) + SS_OFFSET for f in sdf["frame_num"].unique().tolist())
-    rows = con.execute(
-        f"SELECT frame_num, court_x, court_y FROM tracks WHERE match_id=? "
-        f"AND frame_num IN {frames}", [match_id]).fetchall()
-    con.close()
+    try:
+        rows = con.execute(
+            "SELECT frame_num, court_x, court_y FROM tracks WHERE match_id=? "
+            "AND frame_num IN (SELECT unnest(?))", [match_id, frames]).fetchall() if frames else []
+    finally:
+        con.close()
     by_f: dict[int, list] = {}
     for f, x, y in rows:
         by_f.setdefault(int(f), []).append((float(x), float(y)))

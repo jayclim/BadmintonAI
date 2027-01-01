@@ -1164,7 +1164,7 @@
    "set_no": 1,
    "top": 1,
    "bot": 0,
-   "winner": NaN,
+   "winner": null,
    "new_set": false,
    "jump": null
   },
@@ -1479,7 +1479,7 @@
    "set_no": 2,
    "top": 1,
    "bot": 0,
-   "winner": NaN,
+   "winner": null,
    "new_set": true,
    "jump": null
   },
@@ -1506,7 +1506,7 @@
    "set_no": 2,
    "top": 2,
    "bot": 1,
-   "winner": NaN,
+   "winner": null,
    "new_set": false,
    "jump": 0
   },

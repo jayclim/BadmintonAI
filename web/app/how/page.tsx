@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import ThemeToggle from "@/components/ThemeToggle";
 import { AUTHOR, CHAIN, LINKS } from "@/lib/site";
+import { readDoublesIndex, readIndex } from "@/lib/server-index";
 
 export const metadata: Metadata = {
   title: "How it works — COURTSIDE",
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
 const NOTES: Record<string, { hard: string; how: string }> = {
   "01": {
     hard:
-      "Every detection passes through one homography per match, and these four were set by clicking corners by hand. A line-fitting calibrator built later showed two of them were wrong: one corner sat by the singles sideline, two on the net tape. Validation had missed it because labels and tracks went through the same homography. All four matches have since been re-projected onto the automatic fit, and every number on this site is measured on it.",
+      "Every detection passes through one homography per match, and the four reference matches were originally set by clicking corners by hand. A line-fitting calibrator built later showed two of them were wrong: one corner sat by the singles sideline, two on the net tape. Validation had missed it because labels and tracks went through the same homography. All four reference matches have since been re-projected onto the automatic fit, and every number on this site is measured on it.",
     how:
       "Pose gives ankles, but ankles float above the floor and bias depth. The ground point blends the ankle down toward the box bottom (0.65 of the way), which is what pulls far-court error from metres to centimetres.",
   },
@@ -82,6 +83,11 @@ const STACK = [
 ];
 
 export default function How() {
+  const singles = readIndex().matches;
+  const doubles = readDoublesIndex().matches;
+  const labeledCount = singles.filter((m) => m.sources.includes("labels")).length;
+  const totalMatches = singles.length + doubles.length;
+  const pilotCount = singles.length - labeledCount;
   return (
     <main className="max-w-4xl mx-auto px-6 py-10 w-full">
       <nav className="flex items-center gap-4 mb-14">
@@ -125,7 +131,8 @@ export default function How() {
           ["SCOPE", "Solo build", "design, CV, backend, frontend"],
           ["PROCESSING", "Resumable", "saved tracks reused across analyses"],
           ["PYTHON", "Stage CLIs", "vision, scoring and analytics"],
-          ["MATCHES", "4 singles + doubles", "human labels for the singles matches"],
+          ["MATCHES", `${singles.length} singles + ${doubles.length} doubles`,
+            `${labeledCount} labeled reference${pilotCount ? ` · ${pilotCount} AI-only pilot` : ""}`],
         ].map(([k, v, s]) => (
           <div key={k} className="bg-[var(--panel)] px-4 py-4">
             <div className="kicker mb-1.5">{k}</div>
@@ -196,7 +203,7 @@ export default function How() {
           also reports full stroke accuracy: the contact must be found, its hitter must be
           correct, and its shot type must match the label. The classifier is trained on other
           matches, while detectors and pretrained models have separate development histories.
-          Compare all four singles matches before treating an improvement as general.
+          Compare all {labeledCount} reference matches{pilotCount ? " and held-out pilots" : ""} before treating an improvement as general.
         </p>
         <Link
           href="/m/denmark_open_2022_sf/ai/lab/"
@@ -234,8 +241,8 @@ export default function How() {
         <h2 className="text-[1.6rem] font-semibold tracking-tight mb-6">Scale and shape</h2>
         <div className="grid sm:grid-cols-3 gap-4">
           {[
-            ["5", "matches parsed end to end", "singles + a doubles broadcast"],
-            ["~828k", "per-frame track rows", "position + 17 keypoints, in DuckDB"],
+            [String(totalMatches), "matches parsed end to end", `${singles.length} singles + ${doubles.length} doubles broadcast`],
+            ["~916k", "per-frame track rows", "position + 17 keypoints, in DuckDB"],
             ["4.5 h", "longest single tracking run", "166,650 frames, resumable 20k chunks"],
           ].map(([v, l, s]) => (
             <div key={l} className="card p-5">

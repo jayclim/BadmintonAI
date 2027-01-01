@@ -1,24 +1,10 @@
-import fs from "node:fs";
-import path from "node:path";
 import Link from "next/link";
-import type { IndexData } from "@/lib/types";
-import type { DoublesIndex } from "@/lib/doubles";
 import ThemeToggle from "@/components/ThemeToggle";
 import GitHubLink from "@/components/GitHubLink";
+import { readDoublesIndex, readIndex } from "@/lib/server-index";
 
 /* The match picker. This used to be the site's entry point; the landing page ("/")
    now opens straight into an analyzed rally and links here. */
-
-function readIndex(): IndexData {
-  const p = path.join(process.cwd(), "public", "data", "index.json");
-  return JSON.parse(fs.readFileSync(p, "utf-8"));
-}
-
-function readDoublesIndex(): DoublesIndex {
-  const p = path.join(process.cwd(), "public", "data", "doubles_index.json");
-  if (!fs.existsSync(p)) return { matches: [] };
-  return JSON.parse(fs.readFileSync(p, "utf-8"));
-}
 
 export default function Matches() {
   const idx = readIndex();
@@ -44,13 +30,12 @@ export default function Matches() {
           Explore other matches
         </h1>
         <p className="text-mut max-w-2xl mt-4 text-[15px] leading-relaxed">
-          Each match opens on a six-view scouting report built from broadcast video alone. Flip
-          any match to{" "}
+          Each match opens on a seven-view scouting report built from broadcast video. Where human
+          labels are available, flip between{" "}
           <span style={{ color: "var(--ai)" }} className="font-semibold">
             AI VISION
           </span>{" "}
-          to see the same dashboard rebuilt with zero human labels, or to GROUND TRUTH to see
-          what the human annotators recorded.
+          and GROUND TRUTH to compare the model against ShuttleSet22 annotators.
         </p>
       </header>
 
@@ -158,7 +143,7 @@ export default function Matches() {
 
       <footer className="mt-16 pb-16 text-dim text-[12px] mono">
         YOLO11 pose · TrackNetV3 · BST-0 (CVPRW&apos;26) · template-matched score OCR — validated
-        against ShuttleSet22 human labels, incl. a fully held-out match.
+        against ShuttleSet22 human labels across reference matches and held-out benchmark pilots.
       </footer>
     </main>
   );

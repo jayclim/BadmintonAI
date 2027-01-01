@@ -104,7 +104,7 @@ def calibrate_box(match_id: str, n: int = 120):
     stable = [fr for b, fr in candidates if all(abs(b[i] - box[i]) <= 3 for i in (0, 1, 3))]
     if len(stable) < n * 0.25:
         return None
-    tpl = _load_templates()
+    tpl = _prepare_templates(_load_templates())
     readable = sum(read_frame(fr, box, tpl) is not None for fr in stable)
     return box if readable >= n * 0.20 else None
 
@@ -292,12 +292,28 @@ def _load_templates() -> dict[str, np.ndarray]:
     return {k: z[k] for k in z.files}
 
 
-def _classify(mask: np.ndarray, tpl: dict[str, np.ndarray]) -> str | None:
+def _prepare_templates(tpl: dict[str, np.ndarray]) -> tuple[list[str], np.ndarray]:
+    """Pre-center and unit-normalize digit templates once for fast dot-product matching."""
+    chars = list(tpl.keys())
+    rows = []
+    for ch in chars:
+        u = tpl[ch].astype(np.float32).ravel()
+        u = u - u.mean()
+        rows.append(u / (np.linalg.norm(u) + 1e-9))
+    return chars, np.vstack(rows)
+
+
+def _classify(mask: np.ndarray, tpl) -> str | None:
     v = _norm_glyph(mask).ravel()
     v = v - v.mean()
     nv = np.linalg.norm(v)
     if nv == 0:
         return None
+    if isinstance(tpl, tuple):
+        chars, mat = tpl
+        scores = mat @ (v / nv)
+        idx = int(np.argmax(scores))
+        return chars[idx] if float(scores[idx]) > MIN_MATCH else None
     best, best_c = None, MIN_MATCH
     for ch, t in tpl.items():
         u = t.ravel() - t.mean()
@@ -328,7 +344,7 @@ def timeline(match_id: str, step: int = 30, verbose: bool = True) -> pd.DataFram
     box = calibrate_box(match_id)
     if box is None:
         raise RuntimeError("score box not found")
-    tpl = _load_templates()
+    tpl = _prepare_templates(_load_templates())
     video = str(config.REPO_ROOT / config.get_match(match_id)["video_path"])
     cap = cv2.VideoCapture(video)
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))

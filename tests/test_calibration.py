@@ -248,6 +248,22 @@ def test_unlabeled_match_can_be_stored_and_run():
         assert r["n_label"] == 0 and r["df"] is strokes
 
 
+def test_scoreboard_fragmented_locator():
+    from badminton import scoreboard
+    blank = np.zeros((720, 1280, 3), dtype=np.uint8)
+    assert scoreboard.locate_rows(blank) is None
+    assert scoreboard.locate_rows(blank, fragmented=True) is None
+    # Simulate a short gray name strip split by an 8 px dark letter gap.
+    frame = blank.copy()
+    frame[20:65, 140:185] = (200, 200, 200)
+    frame[20:65, 193:238] = (200, 200, 200)
+    assert scoreboard.locate_rows(frame) is None
+    box = scoreboard.locate_rows(frame, fragmented=True)
+    assert box is not None
+    y0, y1, x0, x1 = box
+    assert 19 <= y0 <= 21 and 63 <= y1 <= 65 and x0 == 140 and x1 == 237
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for test in tests:

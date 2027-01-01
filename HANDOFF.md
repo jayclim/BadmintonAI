@@ -3,6 +3,42 @@
 Read this first. It's the single entry point for picking up this project. Deeper detail
 lives in `docs/` and the inline docstrings; this file is the map + the hard-won gotchas.
 
+## 2026-12-31 status on `main` (hardened & audited)
+
+- **Branch cleanup & overnight landing:** Fast-forwarded `main` through calibration PR #2
+  (`a7c0adc`), pruned merged local branches and the stale Aug 2026 stash, removed obsolete
+  untracked artifacts, gitignored `logs/` and `data/models/bst_ft/*.npz`, applied both
+  staged patches (`review-ai-only.patch` and `scoreboard-consensus.patch`), and committed
+  the overnight Malaysia pilot (`ss22_022`, 72.7% = 388/534) + `/validation/` explorer.
+- **Label-free OCR & game-break fixes (`src/badminton/labelfree.py`):**
+  1. Sanitized `winner` values (stopped `float("nan") != None` from fabricating `"B"` wins)
+     and switched snapshots to atomic `allow_nan=False` JSON writes.
+  2. Applied `score_seq.repair()` before rally assignment and in `hole_intervals()` so 0/8
+     OCR spikes (e.g. Denmark G2 `8-3`) never bind to rallies or trigger bogus rescues.
+  3. Replaced backward set fill with `_fill_unassigned_sets()`, splitting set transitions at
+     the largest inter-rally gap (game break). Keeps set-point rallies in their own game
+     (`ss22_022` `rally_key=25`, `all_england_2022_sf` `rally_key=29` & `63`).
+  4. Fixed game-closing winner tie-break so `da == db` closes in favor of the game winner.
+  5. Reverted `confirm_winner` fills on zero-delta duplicate collisions (`da == 0, db == 0`).
+  - **Audit impact (`scripts/audit_rallies.py`):** all 5 matches keep exact decoded finals
+    (11/11 games). Exact post-rally scores improved across the board: `all_england_2022_sf`
+    G1 26/29→28/29 (+1 winner) & G2 29/33→30/33, `denmark_open_2022_sf` G2 29/36→30/36
+    (no bogus `8-3`; one `NaN` guess honestly became `null`), `ss22_022` G1 22/24→23/24 &
+    G2 explicit winners 20/25→21/25 (21/21 comparable).
+- **Pipeline efficiency & hardening:**
+  - `shuttle.py`: `track_window` skips only *complete* chunks (re-runs partial ones) and
+    defaults to subprocess-per-chunk isolation on MPS (`--isolate` / `--in-process`).
+  - `analytics.py`, `labelfree.py`, `tactics.py`: vectorized `_smooth()` via
+    `sliding_window_view`, added bulk `player_series_for_windows()` (1 query vs ~100),
+    batched `image_to_court`, and reused precomputed `pressure_strokes`.
+  - `export_web.py`: parameterized `IN (SELECT unnest(?))`, reused `pressure`, bulk-fetched
+    replay tracks/shuttle in 2 queries, and pruned stale `s*r*.json` replay files.
+  - `scoreboard.py`: integrated fragmented-strip consensus fallback + `_prepare_templates()`.
+  - `web/`: shared `lib/server-index.ts`, updated stale scope copy on `/matches` and `/how`
+    (live match counts, `~916k` track rows, seven views), wired new Python/JS tests into CI.
+- **Next:** Ready to run the next held-out benchmark match (`ss22_011`, All England men's
+  final) via `docs/BENCHMARK.md` using the hardened `shuttle.py` and `scoreboard.py`.
+
 ## 2026-12-30 singles benchmark
 
 - **Goal** Evaluate 22 new singles broadcasts separately from the four reference matches.

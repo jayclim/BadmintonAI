@@ -67,28 +67,36 @@ def pressure_strokes(match_id) -> list[dict]:
     H, fps = _h_fps(match_id)
     g = _rallies(match_id, "hitter,frame_num,hitter_x,hitter_y,receiver_x,receiver_y,"
                            "hit_height,shot_type,shot_type_raw")
-    out = []
+    pairs = []
+    now_px, wait_px = [], []
     for strk in g.values():
         for i in range(1, len(strk)):
             c, p = strk[i], strk[i - 1]
             dt = (c[4] - p[4]) / fps           # c[4]=frame_num
             if dt <= 0 or c[5] is None or p[7] is None:
                 continue
-            now = court.image_to_court(np.array([[c[5], c[6]]], np.float32), H)[0]   # contact
-            wait = court.image_to_court(np.array([[p[7], p[8]]], np.float32), H)[0]  # start pos
-            spd = float(np.linalg.norm(now - wait) / dt)
-            out.append(dict(set=c[0], rally=c[1], shot_no=c[2], hitter=c[3],
-                            prev_hitter=p[3], req_speed=spd, low_contact=(c[9] == 2),
-                            prev_shot=p[10] or p[11] or "—"))
+            pairs.append((c, p, dt))
+            now_px.append((c[5], c[6]))
+            wait_px.append((p[7], p[8]))
+    if not pairs:
+        return []
+    now_m = court.image_to_court(np.array(now_px, np.float32), H)
+    wait_m = court.image_to_court(np.array(wait_px, np.float32), H)
+    speeds = np.linalg.norm(now_m - wait_m, axis=1)
+    out = []
+    for (c, p, dt), dist in zip(pairs, speeds):
+        out.append(dict(set=c[0], rally=c[1], shot_no=c[2], hitter=c[3],
+                        prev_hitter=p[3], req_speed=float(dist / dt), low_contact=(c[9] == 2),
+                        prev_shot=p[10] or p[11] or "—"))
     return out
 
 
-def pressure_by_shot(match_id, min_n: int = 5) -> dict:
+def pressure_by_shot(match_id, min_n: int = 5,
+                     strokes: list[dict] | None = None) -> dict:
     """Which shot types force the opponent to scramble most — mean required speed of
     the OPPONENT's response to each shot type. Higher = more pressure generated."""
-    from collections import defaultdict
     d = defaultdict(list)
-    for x in pressure_strokes(match_id):
+    for x in (pressure_strokes(match_id) if strokes is None else strokes):
         d[x["prev_shot"]].append(x["req_speed"])
     return {k: round(float(np.mean(v)), 2) for k, v in d.items() if len(v) >= min_n}
 
@@ -108,8 +116,8 @@ def rally_patterns(match_id, n: int = 2):
     return win, lose
 
 
-def pressure_summary(match_id) -> dict:
-    s = pressure_strokes(match_id)
+def pressure_summary(match_id, strokes: list[dict] | None = None) -> dict:
+    s = pressure_strokes(match_id) if strokes is None else strokes
     faced, applied = defaultdict(list), defaultdict(list)
     for x in s:
         faced[x["hitter"]].append(x["req_speed"])
