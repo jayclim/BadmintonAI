@@ -34,7 +34,7 @@ export const CHAIN: Stage[] = [
     metric: `${benchmark.tracking.medianM.toFixed(2)} m`,
     of: `median position error vs ${benchmark.tracking.n} labeled strokes, India Open`,
     vs: `near court ${benchmark.tracking.nearM} m, far ${benchmark.tracking.farM} m`,
-    tech: "YOLO11x-pose · ByteTrack · hand-calibrated homography",
+    tech: "YOLO11x-pose · ByteTrack · automatic court calibration",
   },
   {
     n: "02",

@@ -217,3 +217,36 @@ all_england_2022_ws_final:
     - 366.0
   - - 356.0
     - 365.0
+ss22_022:
+  match_id: ss22_022
+  discipline: singles
+  tournament: Malaysia Open 2022
+  round: Finals
+  match_date: '2022-07-03'
+  players:
+  - Kento Momota
+  - Viktor Axelsen
+  video_url: https://www.youtube.com/watch?v=pQpYiyFMg2c
+  video_path: data/raw/ss22_022.mp4
+  fps: 30.0
+  court_corners_px:
+  - - 288.4582983955432
+    - 666.5996123720308
+  - - 996.327626685787
+    - 663.8813043211312
+  - - 860.0661829681725
+    - 382.7415466821863
+  - - 427.9219019895771
+    - 384.8134927857128
+  homography:
+  - 0.11721720313086625
+  - 0.05801397628104938
+  - -72.4843705955724
+  - -0.0015134964330263516
+  - -0.3941245368951471
+  - 263.1598429671924
+  - 0.00011805153745233064
+  - 0.018766759596577188
+  - 1.0
+  calibration: auto
+  ss_shuttle_offset: -3

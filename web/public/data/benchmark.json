@@ -1,0 +1,89 @@
+{
+  "revision": "45517f7d4cb936b03f3eabf939cc7959d39226fe",
+  "planned": 22,
+  "matches": [
+    {
+      "id": "ss22_022",
+      "tournament": "Malaysia Open 2022",
+      "round": "Finals",
+      "shots": [
+        {
+          "shot": "clear",
+          "labeled": 36,
+          "correct": 33,
+          "confused": 1,
+          "missed": 2
+        },
+        {
+          "shot": "net shot",
+          "labeled": 76,
+          "correct": 67,
+          "confused": 2,
+          "missed": 7
+        },
+        {
+          "shot": "lift",
+          "labeled": 124,
+          "correct": 98,
+          "confused": 22,
+          "missed": 4
+        },
+        {
+          "shot": "block",
+          "labeled": 91,
+          "correct": 67,
+          "confused": 16,
+          "missed": 8
+        },
+        {
+          "shot": "drop",
+          "labeled": 40,
+          "correct": 28,
+          "confused": 5,
+          "missed": 7
+        },
+        {
+          "shot": "smash",
+          "labeled": 96,
+          "correct": 64,
+          "confused": 20,
+          "missed": 12
+        },
+        {
+          "shot": "short serve",
+          "labeled": 25,
+          "correct": 16,
+          "confused": 1,
+          "missed": 8
+        },
+        {
+          "shot": "push",
+          "labeled": 8,
+          "correct": 5,
+          "confused": 1,
+          "missed": 2
+        },
+        {
+          "shot": "drive",
+          "labeled": 11,
+          "correct": 5,
+          "confused": 2,
+          "missed": 4
+        },
+        {
+          "shot": "high serve",
+          "labeled": 17,
+          "correct": 5,
+          "confused": 5,
+          "missed": 7
+        }
+      ],
+      "correct": 388,
+      "labels": 534,
+      "missed": 71,
+      "wrongType": 75,
+      "unknown": 10,
+      "unknownMatched": 0
+    }
+  ]
+}

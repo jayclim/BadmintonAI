@@ -1,0 +1,9 @@
+.legend { display: flex; align-items: center; gap: 6px 18px; color: var(--mut); font-size: 13px; flex-wrap: wrap; }
+.legend span { display: flex; align-items: center; gap: 6px; }
+.legend i { width: 11px; height: 11px; border-radius: 2px; }
+.bar { display: flex; height: 13px; overflow: hidden; border-radius: 2px; }
+.bar span + span { box-shadow: inset 1px 0 0 var(--bg); }
+.right { background-color: var(--ai); }
+.wrong { background-color: var(--warn); }
+.missed { background: repeating-linear-gradient(125deg, var(--mut) 0 1px, transparent 1px 4px), var(--line); }
+@media (max-width: 425px) { .legend { font-size: 12px; column-gap: 12px; } }

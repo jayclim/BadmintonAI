@@ -3,6 +3,65 @@
 Read this first. It's the single entry point for picking up this project. Deeper detail
 lives in `docs/` and the inline docstrings; this file is the map + the hard-won gotchas.
 
+## 2026-12-30 singles benchmark
+
+- **Goal** Evaluate 22 new singles broadcasts separately from the four reference matches.
+  The overnight Malaysia pilot finished on this Mac at 08:02 PST. The watcher reported
+  complete and exited. Scheduled check-ins stopped. No second match was launched.
+  All overnight changes are local. Calibration commit `a7c0adc` remains on
+  [PR #2](https://github.com/jayclim/BadmintonAI/pull/2). Leave it unmerged. Do not
+  rerun the calibration refresh, tracking, or the pilot launcher.
+- **Results** The reference score remains 2,803/3,907 (71.7%). Malaysia is the first of
+  22 new matches scored. Correct type on 388/534 strokes (72.7%), 75 wrong types,
+  71 misses. The two games scored 200/256 and 188/278. There were 678 predictions,
+  of which 463 matched labels. Both games independently aligned at -3 frames. This
+  was set via `config.update_match` after rescore. Only the four reference matches
+  have ShuttleSet rows in DuckDB. No classifier fallback warnings across all attempts.
+- **Coverage** Both trackers covered 93,450 frames. The read-only audit checked
+  24 player chunks (88,173 track rows), 63 shuttle chunks and both game finals
+  (21-4 and 21-7). The pipeline detected 51 rally windows for 53 points. The CSVs
+  contain 50 annotated rallies and 49 explicit winners. Time matching found 47
+  overlapping windows, 44 exact post-rally scores and 43 correct explicit winners.
+  Use [the benchmark protocol](docs/BENCHMARK.md) for definitions and commands.
+- **Artifacts** See `data/cache/benchmark/report.md`, `report.json`, `label-audit.json`,
+  `ss22_022_alignment.json` and `ss22_022_rallies.json`. The 53 evaluation CSVs live
+  under the revision in that cache (20,127 rows, 322 unmapped). Keep them out of
+  DuckDB and training. The static site reads `web/public/data/benchmark.json` for
+  aggregate pilot results and remains AI-only for Malaysia. All 51 clips passed
+  frame-count checks. All 678 contacts were present in the matching replays.
+- **Operational notes** The video-only `data/raw/ss22_022.mp4` is 1280 by 720 at 30 fps.
+  The project downloader returned 403. A temporary yt-dlp 2026.12.12 installation
+  with Node worked. The automatic fit found 12 segments, 96% support and a 0.18 px
+  median residual. Two overlays are under `data/cache/benchmark/ss22_022_{15931,44936}.jpg`.
+  The Mac ran MPS from 01:07 to 08:02. Check `data/logs/ss22_022/{run.log,run.json,health.json}`.
+  The score graphic locator and process isolation are local adaptations, so the stock
+  one-command runner has not yet passed this broadcast unassisted. CUDA remains untested.
+  - The deliberate 05:19 interrupt after shuttle chunk 15 released memory as swap
+    reached 45 GiB. Free disk recovered from 9.6 to 36 GiB. The gitignored local
+    `shuttle_chunks.py` verified and skipped the first 22,500 frames. It launched
+    fresh TrackNet processes for each remaining 1,500-frame chunk, with unchanged
+    inference settings. The player wrapper stored `singles_pose_checkpoints` atomically
+    with detections so zero-row windows could be resumed safely.
+  - At 07:54 the standard OCR locator failed. The local `scorebox_stage.py` and
+    `box_probe.py` found a consistent box in 65/120 samples. Existing templates read
+    52 of these. The job resumed at scores with no re-tracking. A separate proposed
+    `data/cache/benchmark/scoreboard-consensus.patch` preserved all four reference
+    boxes at 40 samples, found Malaysia at 40 and 120, and rejected unreadable input.
+- **Dashboard** The home chart and singles Validation view link to `/validation/`.
+  Match, shot, prediction, missed contact and example survive reload and Back.
+  The mobile view selector and source controls stay visible, and the video respects
+  reduced motion. All 14 Python suites and the 78-page build passed. Four browser
+  suites passed, plus all seven Malaysia views at phone and desktop widths in both
+  themes. Seven of eight web unit suites pass on the five-match index.
+- **Next** The original `web/tests/review.cjs` assumes every index entry has labels.
+  With approval, apply `data/cache/benchmark/review-ai-only.patch` and rerun
+  `node web/tests/review.cjs`. A temporary copy passed on all 678 Malaysia contacts
+  and all original comparisons. Both proposed patches pass `git apply --check`
+  and remain unapplied pending confirmation. Also confirm updates to stale scope
+  copy on How it works, the match picker and Review. The next technical priority
+  is separating OCR assignment errors from missed video windows at the game break.
+  No new match, commit, push or merge was authorized for this overnight work.
+
 > **Picking up work in progress?** See [`docs/NEXT_SESSION.md`](docs/NEXT_SESSION.md) —
 > the score decoder, the doubles identity fixes and CI are shipped on
 > `claude/badminton-analytics-improvements-svr9p2`, and it lists what still has to be run

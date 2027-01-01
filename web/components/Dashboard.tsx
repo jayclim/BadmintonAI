@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useIndex, useMatch } from "@/lib/data";
 import { useOverlayPref } from "@/lib/overlay";
@@ -44,6 +45,8 @@ export default function Dashboard({ id, src, view }: { id: string; src: Source; 
   const entry = idx?.matches.find((m) => m.id === id);
   const hasBoth = (entry?.sources.length ?? 0) > 1;
   const [overlayOn, setOverlayOn] = useOverlayPref();
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   const goFilm = (title: string, keys: [number, number][]) => {
     const k = keys.map(([s, r]) => `${s}-${r}`).join(".");
@@ -64,85 +67,107 @@ export default function Dashboard({ id, src, view }: { id: string; src: Source; 
   return (
     <main className="max-w-[1400px] mx-auto px-5 pb-20 w-full">
       {/* ── top bar ── */}
-      <nav className="flex items-center gap-4 py-3.5 border-b border-[var(--line-soft)] sticky top-0 z-40 bg-[var(--bg)]/90 backdrop-blur-md -mx-5 px-5 overflow-x-auto [scrollbar-width:none]">
-        <Link href="/" className="disp font-bold text-[1.25rem] tracking-tight shrink-0">
+      <nav aria-label="Match navigation" className="flex items-center flex-wrap gap-2 xl:gap-3 py-2 xl:py-3.5 border-b border-[var(--line)] sticky top-0 z-40 bg-[var(--bg)]/95 backdrop-blur-md -mx-5 px-3 sm:px-5">
+        <Link href="/" className="disp font-bold text-base sm:text-xl tracking-tight shrink-0">
           COURT<span style={{ color: "var(--ai)" }}>SIDE</span>
         </Link>
-        <div className="flex gap-0.5 shrink-0">
-          {TABS.map(([v, label]) => {
-            const on = view === v;
-            return (
-              <Link
-                key={v}
-                aria-current={on ? "page" : undefined}
-                href={`/m/${id}/${src}/${v}/`}
-                className="px-3 py-1.5 rounded-md text-[13.5px] transition-colors whitespace-nowrap"
-                style={{
-                  color: on ? "var(--ink)" : "var(--mut)",
-                  background: on ? "var(--panel-solid)" : "transparent",
-                  border: `1px solid ${on ? "var(--line)" : "transparent"}`,
-                  fontWeight: on ? 600 : 400,
-                }}
-              >
-                {v === "lab" ? (
-                  <span>
-                    {label} <span style={{ color: "var(--ai)" }}>●</span>
-                  </span>
-                ) : (
-                  label
-                )}
-              </Link>
-            );
-          })}
-        </div>
-        <button
-          aria-pressed={overlayOn}
-          onClick={() => setOverlayOn(!overlayOn)}
-          className="ml-auto mono text-[10.5px] tracking-[0.12em] px-2.5 py-1.5 rounded-md border transition-colors shrink-0"
-          style={{
-            borderColor: overlayOn ? "var(--ai)" : "var(--line)",
-            color: overlayOn ? "var(--ai)" : "var(--dim)",
-            background: overlayOn ? "var(--ai-soft)" : "transparent",
+        <div
+          className="max-xl:ml-auto"
+          onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
+          onKeyDown={e => {
+            if (open && e.key === "Escape") {
+              setOpen(false);
+              trigger.current?.focus();
+            }
           }}
-          title="Play AI-annotated clips (pose, shuttle, shot calls, score OCR baked into the video) instead of the raw broadcast — applies to all footage and persists"
         >
-          {overlayOn ? "● AI OVERLAY ON" : "○ AI OVERLAY OFF"}
-        </button>
-        {hasBoth && (
-          <div className="flex rounded-md overflow-hidden border border-[var(--line)] mono text-[11px] tracking-[0.12em] shrink-0">
-            {(["labels", "ai"] as Source[]).map((s) => {
-              const on = src === s;
+          <button
+            ref={trigger}
+            className="xl:hidden text-sm font-semibold rounded-md border border-[var(--line)] px-2.5 min-h-10"
+            aria-expanded={open}
+            aria-controls="match-views"
+            onClick={() => setOpen(!open)}
+          >
+            {TABS[stepIx - 1]?.[1]} <span aria-hidden="true">{open ? "▴" : "▾"}</span>
+          </button>
+          <div id="match-views" className={`${open ? "grid" : "hidden"} xl:flex gap-0.5 max-xl:absolute max-xl:inset-x-3 max-xl:top-full max-xl:grid-cols-2 max-xl:rounded-lg max-xl:border max-xl:border-[var(--line)] max-xl:bg-[var(--panel-solid)] max-xl:shadow-xl max-xl:p-2`}>
+            {TABS.map(([v, label]) => {
+              const on = view === v;
               return (
                 <Link
-                  key={s}
-                  aria-current={on ? "true" : undefined}
-                  href={`${pathname.replace(`/${src}/`, `/${s}/`)}`}
-                  className="px-3 py-1.5 transition-colors"
+                  key={v}
+                  aria-current={on ? "page" : undefined}
+                  href={`/m/${id}/${src}/${v}/`}
+                  onClick={() => setOpen(false)}
+                  className="px-3 py-3 xl:py-1.5 rounded-md text-[13.5px] transition-colors whitespace-nowrap hover:underline underline-offset-4"
                   style={{
-                    background: on ? (s === "ai" ? "var(--ai)" : "var(--ink)") : "transparent",
-                    color: on ? "var(--bg)" : "var(--mut)",
+                    color: on ? "var(--ink)" : "var(--mut)",
+                    background: on ? "var(--panel-solid)" : "transparent",
+                    border: `1px solid ${on ? "var(--line)" : "transparent"}`,
                     fontWeight: on ? 600 : 400,
                   }}
                 >
-                  {s === "labels" ? "GROUND TRUTH" : "AI VISION"}
+                  {v === "lab" ? (
+                    <span>
+                      {label} <span aria-hidden="true" style={{ color: "var(--ai)" }}>●</span>
+                    </span>
+                  ) : (
+                    label
+                  )}
                 </Link>
               );
             })}
           </div>
-        )}
-        <ThemeToggle />
+        </div>
+        <ThemeToggle className="xl:order-last max-xl:min-h-10" />
+        <div className="flex w-full sm:w-auto items-center gap-2 xl:gap-3 xl:ml-auto">
+          <button
+            aria-pressed={overlayOn}
+            onClick={() => setOverlayOn(!overlayOn)}
+            className="mono text-[11px] xl:tracking-[0.08em] px-2 py-1.5 rounded-md border transition-colors shrink-0 max-xl:min-h-10"
+            style={{
+              borderColor: overlayOn ? "var(--ai)" : "var(--line)",
+              color: overlayOn ? "var(--ai)" : "var(--mut)",
+              background: overlayOn ? "var(--ai-soft)" : "transparent",
+            }}
+            title="Show tracked players, the shuttle and AI calls on rally clips"
+          >
+            <span className="hidden xl:inline">AI </span>OVERLAY {overlayOn ? "ON" : "OFF"}
+          </button>
+          {hasBoth && (
+            <div className="flex ml-auto rounded-md overflow-hidden border border-[var(--line)] mono text-[11px] xl:tracking-[0.08em] shrink-0">
+              {(["labels", "ai"] as Source[]).map((s) => {
+                const on = src === s;
+                return (
+                  <Link
+                    key={s}
+                    aria-current={on ? "true" : undefined}
+                    href={`${pathname.replace(`/${src}/`, `/${s}/`)}`}
+                    className="flex items-center px-2 xl:px-3 max-xl:min-h-10 py-1.5 transition-colors"
+                    style={{
+                      background: on ? (s === "ai" ? "var(--ai)" : "var(--ink)") : "transparent",
+                      color: on ? "var(--bg)" : "var(--mut)",
+                      fontWeight: on ? 600 : 400,
+                    }}
+                  >
+                    {s === "labels" ? "GROUND TRUTH" : "AI VISION"}
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </nav>
 
       {/* The source toggle is the whole point of the project, and two buttons in the top-right
           don't say so. Each mode states what it is and points at the other one. */}
-      {src === "ai" && (
+      {view !== "lab" && src === "ai" && (
         <div className="mt-4 mb-1 px-4 py-2.5 rounded-md border border-[var(--ai)]/30 text-[13px] flex items-center gap-x-3 gap-y-1.5 flex-wrap rise">
           <span className="mono text-[10px] tracking-[0.18em] text-[var(--ai)] font-semibold shrink-0">
             AI VISION
           </span>
           <span className="text-mut">
-            Every number on this page was inferred from the broadcast video — player tracking,
-            shuttle tracking, hit detection, shot classification and score OCR. No rally labels required at inference.
+            The model reads the score and infers rallies and shots from broadcast video.
           </span>
           <Link
             href="/how/"
@@ -153,14 +178,13 @@ export default function Dashboard({ id, src, view }: { id: string; src: Source; 
         </div>
       )}
 
-      {src === "labels" && hasBoth && (
+      {view !== "lab" && src === "labels" && hasBoth && (
         <div className="mt-4 mb-1 px-4 py-2.5 rounded-md border border-[var(--line)] text-[13px] flex items-center gap-x-3 gap-y-1.5 flex-wrap rise">
           <span className="mono text-[10px] tracking-[0.18em] text-mut font-semibold shrink-0">
             GROUND TRUTH
           </span>
           <span className="text-mut">
-            This page is built from ShuttleSet22&apos;s human annotations — the reference the
-            pipeline is graded against.
+            ShuttleSet22 annotators labeled these rallies and shots.
           </span>
           <Link
             href={`${pathname.replace(`/${src}/`, "/ai/")}`}
@@ -210,26 +234,38 @@ export default function Dashboard({ id, src, view }: { id: string; src: Source; 
 function ScoreHeader({ d }: { d: MatchData }) {
   const { meta } = d;
   return (
-    <header className="rise flex items-center gap-x-6 gap-y-2 flex-wrap py-5">
-      <div className="disp text-[1.6rem] font-semibold leading-none" style={{ color: "var(--pa)" }}>
-        <Link href={`/players/?player=${encodeURIComponent(meta.players.A)}&source=${meta.source}`} title={`View ${meta.players.A} profile`} className="hover:underline underline-offset-4">{meta.players.A}</Link> <span className="text-gold-400" style={{ color: "var(--gold)" }}>🏆</span>
-      </div>
-      <div className="flex gap-2">
-        {meta.sets.map((s) => (
-          <span
-            key={s.set}
-            className="mono px-2.5 py-1 rounded border border-[var(--line)] bg-[var(--panel-solid)] text-[15px] font-semibold"
-          >
-            {s.a}–{s.b}
-          </span>
-        ))}
-      </div>
-      <div className="disp text-[1.6rem] font-semibold leading-none" style={{ color: "var(--pb)" }}>
-        <Link href={`/players/?player=${encodeURIComponent(meta.players.B)}&source=${meta.source}`} title={`View ${meta.players.B} profile`} className="hover:underline underline-offset-4">{meta.players.B}</Link>
-      </div>
-      <div className="text-dim text-[12.5px] mono ml-auto">
-        {meta.tournament} · {meta.round} · {meta.totals.shots.toLocaleString()} shots ·{" "}
-        {meta.totals.rallies} rallies · {fmtClock(meta.totals.rallySecs)} rally time
+    <header className="rise flex flex-wrap gap-x-6 gap-y-3 items-center justify-between py-5">
+      <table className="max-sm:w-full text-left">
+        <caption className="sr-only">Game scores</caption>
+        <thead className="sr-only"><tr>
+          <th scope="col">Player</th>
+          {meta.sets.map(s => <th scope="col" key={s.set}>Game {s.set}</th>)}
+        </tr></thead>
+        <tbody>
+          {(["A", "B"] as const).map(p => (
+            <tr key={p}>
+              <th scope="row" className="disp text-xl sm:text-2xl leading-tight pr-3 py-0.5">
+                <Link href={`/players/?player=${encodeURIComponent(meta.players[p])}&source=${meta.source}`}
+                  className={`${p === "A" ? "text-pa" : "text-pb"} hover:underline underline-offset-4`}>
+                  {meta.players[p]}
+                </Link>
+              </th>
+              {meta.sets.map(s => {
+                const score = p === "A" ? s.a : s.b;
+                const won = score > (p === "A" ? s.b : s.a);
+                return <td key={s.set} className={`mono text-center w-10 sm:w-12 border-l border-[var(--line)] ${won ? "font-bold" : "text-mut"}`}>
+                  {score}
+                </td>;
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="text-[13px] leading-relaxed md:text-right">
+        <p>{meta.tournament} · {meta.round}</p>
+        <p className="text-mut tabular-nums">
+          {meta.totals.shots.toLocaleString()} shots · {meta.totals.rallies} rallies · {fmtClock(meta.totals.rallySecs)} rally time
+        </p>
       </div>
     </header>
   );

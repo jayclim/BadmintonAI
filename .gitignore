@@ -14,6 +14,8 @@ data/logs/
 data/cache/
 data/commentary/
 data/shuttle_pred/
+logs/
+data/models/bst_ft/*.npz
 
 # Vendored research repos (cloned by hand; see HANDOFF §Phase 2)
 third_party/

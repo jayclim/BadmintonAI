@@ -3,6 +3,8 @@ import path from "node:path";
 import Link from "next/link";
 import type { IndexData } from "@/lib/types";
 import type { DoublesIndex } from "@/lib/doubles";
+import HeroVideo from "@/components/HeroVideo";
+import HomeRecovery from "@/components/HomeRecovery";
 import ThemeToggle from "@/components/ThemeToggle";
 import { AUTHOR, CHAIN, LINKS } from "@/lib/site";
 
@@ -21,8 +23,8 @@ export default function Home() {
   const idx = readIndex();
   const dbl = readDoublesIndex();
   return (
-    <main className="max-w-6xl mx-auto px-6 py-10 w-full">
-      <nav className="flex items-center gap-4 mb-12">
+    <main className="max-w-6xl mx-auto px-4 sm:px-7 pt-6 pb-10 w-full">
+      <nav className="flex items-center gap-3 sm:gap-5 pb-5 mb-10 border-b border-[var(--line)]">
         <span className="disp font-bold text-[1.25rem] tracking-tight">
           COURT<span style={{ color: "var(--ai)" }}>SIDE</span>
         </span>
@@ -36,7 +38,7 @@ export default function Home() {
           href={LINKS.repo}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-mut hover:text-ink transition-colors text-[13px]"
+          className="hidden sm:block text-mut hover:text-ink transition-colors text-[13px]"
         >
           Source ↗
         </a>
@@ -46,118 +48,39 @@ export default function Home() {
       </nav>
 
       {/* ── hero ── */}
-      <header className="rise grid lg:grid-cols-[1.05fr_1fr] gap-x-12 gap-y-8 items-center mb-16">
+      <header className="rise grid lg:grid-cols-[0.88fr_1.12fr] gap-x-12 gap-y-7 items-center mb-10">
         <div>
-          <div className="kicker mb-3">BADMINTON MATCH INTELLIGENCE</div>
-          <h1 className="text-[clamp(2.8rem,7vw,4.6rem)] font-bold leading-[0.94] tracking-tight">
-            COURT<span style={{ color: "var(--ai)" }}>SIDE</span>
+          <h1 className="text-[clamp(2.35rem,4.3vw,3.6rem)] font-bold leading-[1.01] tracking-[-0.05em] text-balance">
+            Badminton analysis from broadcast video
           </h1>
-          <p className="text-mut max-w-xl mt-5 text-[15.5px] leading-relaxed">
-            A scouting report from broadcast video. Computer vision tracks both
-            players and the shuttle, detects contacts, classifies shots, and reads the
-            scoreboard — then writes the coach&apos;s notes. Flip any match to{" "}
-            <span style={{ color: "var(--ai)" }} className="font-semibold">
-              AI VISION
-            </span>{" "}
-            to explore machine-derived match data and its measured accuracy.
+          <p className="text-mut max-w-xl mt-5 text-base leading-relaxed">
+            Follow the shuttle, compare footwork and replay the exchanges that decided a match.
+            See how closely the model’s shot calls match human annotations.
           </p>
-          <div className="flex flex-wrap items-center gap-3 mt-7">
-            <a
-              href="#matches"
-              className="px-4 py-2 rounded-md text-[13.5px] font-medium transition-opacity hover:opacity-85"
-              style={{ background: "var(--ink)", color: "var(--bg)" }}
-            >
-              Browse the matches
+          <div className="flex flex-wrap items-center gap-5 mt-6">
+            <a href="#matches" className="px-4 py-3 rounded-md text-[14px] font-semibold transition-opacity hover:opacity-85 bg-ink text-bg">
+              Browse matches
             </a>
-            <Link
-              href="/how/"
-              className="px-4 py-2 rounded-md text-[13.5px] border border-[var(--line)] text-mut hover:text-ink hover:border-[var(--mut)] transition-colors"
-            >
-              How it works →
-            </Link>
-            <Link href="/players/" className="text-[13.5px] text-mut hover:text-ink underline underline-offset-4">Player profiles →</Link>
-          </div>
-          <div className="mt-7 text-[13px] text-dim">
-            Built by <span className="text-mut">{AUTHOR}</span> ·{" "}
-            <a
-              href={LINKS.site}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-ink transition-colors"
-            >
-              jaydenclim.com ↗
-            </a>
+            <Link href="/players/" className="text-sm text-mut hover:text-ink underline underline-offset-4">Player profiles</Link>
           </div>
         </div>
 
         <figure className="rise rise-2 min-w-0">
-          <div className="card overflow-hidden p-0">
-            {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-            <video
-              className="w-full block"
-              src="/hero.mp4"
-              poster="/hero.jpg"
-              autoPlay
-              muted
-              loop
-              playsInline
-              preload="metadata"
-              aria-label="Annotated badminton broadcast showing machine-drawn pose skeletons, tracked shuttle, shot calls and a reprojected 2D court"
-            />
-          </div>
-          <figcaption className="text-dim text-[11.5px] leading-snug mt-2.5">
-            Live output, not a mockup: pose skeletons, the tracked shuttle, a shot call with
-            model confidence at each contact, the machine-read score, and the reprojected 2D
-            court — every element inferred from these pixels.
+          <HeroVideo />
+          <figcaption className="text-mut text-xs leading-snug mt-2.5">
+            Model output with pose tracking, shot calls and a court replay.
           </figcaption>
         </figure>
       </header>
 
-      {/* ── the chain ── */}
-      <section className="mb-16">
-        <Link href="/how/" className="group block">
-          <div className="flex items-baseline gap-3 flex-wrap mb-1">
-            <h2 className="text-[1.5rem] font-semibold tracking-tight">The label-free chain</h2>
-            <span className="text-dim text-[13px] group-hover:text-mut transition-colors">
-              read the full write-up →
-            </span>
-          </div>
-          <p className="text-mut text-[14px] max-w-2xl mb-6 leading-relaxed">
-            Six models between a broadcast feed and a scouting report. Human annotations are used
-            only to grade them — never to run them.
-          </p>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {CHAIN.map((s, i) => (
-              <div
-                key={s.n}
-                className={`card p-4 rise rise-${Math.min(i + 1, 5)} group-hover:border-[var(--line)] transition-colors`}
-              >
-                <div className="mono text-[9.5px] text-dim tracking-[0.18em] mb-1.5">
-                  {s.n} ▸ {s.name.toUpperCase()}
-                </div>
-                <div className="bignum text-[1.7rem]" style={{ color: "var(--ai)" }}>
-                  {s.metric}
-                </div>
-                <div className="text-[11.5px] text-mut mt-1.5 leading-snug">{s.of}</div>
-                <div className="text-[11px] text-dim mt-2 leading-snug border-t border-[var(--line-soft)] pt-2">
-                  {s.vs}
-                </div>
-              </div>
-            ))}
-          </div>
-        </Link>
-      </section>
+      <HomeRecovery index={idx} />
 
       {/* ── matches ── */}
       <section id="matches" className="scroll-mt-8">
         <h2 className="text-[1.5rem] font-semibold tracking-tight mb-1">Singles</h2>
         <p className="text-mut text-[14px] max-w-2xl mb-6 leading-relaxed">
-          Each match carries both readings: the human-annotated{" "}
-          <span className="text-ink">ground truth</span> and the pipeline&apos;s own{" "}
-          <span style={{ color: "var(--ai)" }} className="font-semibold">
-            AI VISION
-          </span>
-          . Toggling between them inside a match is the honest measure of what the CV gets right.
+          Open a match to explore its rallies. Where human labels are available, switch between
+          Ground truth and AI Vision to compare shot calls.
         </p>
         <div className="grid md:grid-cols-2 gap-5">
           {idx.matches.map((m, i) => (
@@ -185,7 +108,7 @@ export default function Home() {
                   <div className="kicker">RALLIES</div>
                 </div>
               </div>
-              <div className="flex items-center gap-2 mt-5">
+              <div className="flex flex-wrap items-center gap-2 mt-5">
                 {m.sources.includes("labels") && (
                   <span className="mono text-[10px] tracking-[0.15em] px-1.5 py-0.5 rounded border border-[var(--line)] text-mut">
                     GROUND TRUTH
@@ -196,7 +119,7 @@ export default function Home() {
                     AI VISION
                   </span>
                 )}
-                <span className="ml-auto text-dim text-[12px] group-hover:text-mut transition-colors">
+                <span className="ml-auto text-mut text-[12px] group-hover:text-ink transition-colors">
                   open match →
                 </span>
               </div>
@@ -249,11 +172,11 @@ export default function Home() {
                     <div className="kicker">RALLIES</div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 mt-5">
+                <div className="flex flex-wrap items-center gap-2 mt-5">
                   <span className="mono text-[10px] tracking-[0.15em] px-1.5 py-0.5 rounded border border-[var(--ai)]/40 text-[var(--ai)] bg-[var(--ai-soft)]">
                     AI VISION
                   </span>
-                  <span className="ml-auto text-dim text-[12px] group-hover:text-mut transition-colors">
+                  <span className="ml-auto text-mut text-[12px] group-hover:text-ink transition-colors">
                     open match →
                   </span>
                 </div>
@@ -262,6 +185,41 @@ export default function Home() {
           </div>
         </section>
       )}
+
+      {/* ── the chain ── */}
+      <section className="mt-14">
+        <Link href="/how/" className="group block">
+          <div className="flex items-baseline gap-3 flex-wrap mb-1">
+            <h2 className="text-[1.5rem] font-semibold tracking-tight">How the pipeline works</h2>
+            <span className="text-dim text-[13px] group-hover:text-mut transition-colors">
+              read the full write-up →
+            </span>
+          </div>
+          <p className="text-mut text-[14px] max-w-2xl mb-6 leading-relaxed">
+            Six stages turn the broadcast into a scouting report. The numbers below come from the India Open final.
+            The shot classifier trained on other matches.
+          </p>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {CHAIN.map((s, i) => (
+              <div
+                key={s.n}
+                className={`card p-4 rise rise-${Math.min(i + 1, 5)} group-hover:border-[var(--line)] transition-colors`}
+              >
+                <div className="mono text-[9.5px] text-dim tracking-[0.18em] mb-1.5">
+                  {s.n} ▸ {s.name.toUpperCase()}
+                </div>
+                <div className="bignum text-[1.7rem]" style={{ color: "var(--ai)" }}>
+                  {s.metric}
+                </div>
+                <div className="text-[11.5px] text-mut mt-1.5 leading-snug">{s.of}</div>
+                <div className="text-[11px] text-dim mt-2 leading-snug border-t border-[var(--line-soft)] pt-2">
+                  {s.vs}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Link>
+      </section>
 
       <footer className="mt-20 pt-8 border-t border-[var(--line)]">
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2 text-[13px] mb-4">
@@ -289,8 +247,8 @@ export default function Home() {
           </Link>
         </div>
         <div className="text-dim text-[12px] mono leading-relaxed">
-          YOLO11 pose · TrackNetV3 · BST-0 (CVPRW&apos;26) · template-matched score OCR —
-          validated against ShuttleSet22 human labels across four singles matches.
+          YOLO11 pose · TrackNetV3 · BST-0 (CVPRW&apos;26) · template-matched score OCR ·
+          validation against ShuttleSet22 human labels.
         </div>
       </footer>
     </main>

@@ -128,6 +128,16 @@ const index = JSON.parse(fs.readFileSync(path.join(root, 'index.json')));
 const realCounts = [];
 for (const match of index.matches) {
   const a = JSON.parse(fs.readFileSync(path.join(root, match.id, 'ai.json')));
+  if (!match.sources.includes('labels')) {
+    const queue = buildReviewQueue(a, null);
+    assert.equal(queue.length, a.strokes.length);
+    assert.ok(queue.every(item => item.reference === null));
+    assert.ok(queue.every(item => item.reasons.every(reason =>
+      reason === 'Low confidence' || reason === 'Confidence unavailable')));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, match.id, 'showcase.json'))).agreement, null);
+    console.log('PASS AI-only review', match.id, queue.length, 'contacts');
+    continue;
+  }
   const l = JSON.parse(fs.readFileSync(path.join(root, match.id, 'labels.json')));
   const original = JSON.stringify(l);
   const q = buildReviewQueue(a, l);

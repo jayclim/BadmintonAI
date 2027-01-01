@@ -44,33 +44,33 @@ MIN_QUIET_RUN = 8        # consecutive plain-background columns needed to call a
 
 # ------------------------------------------------------------- box location
 
-def locate_rows(frame: np.ndarray):
+def locate_rows(frame: np.ndarray, *, fragmented: bool = False):
     """(y0, y1, x0, x1) of the gray name-strip box in this frame, or None."""
     reg = frame[5:100, 80:760]
     g = cv2.cvtColor(reg, cv2.COLOR_BGR2GRAY).astype(np.float32)
     chroma = reg.max(axis=2).astype(int) - reg.min(axis=2).astype(int)
     gray = (g > 140) & (g < 240) & (chroma < 45)
     rowfrac = gray.mean(axis=1)
-    ys = np.where(rowfrac > 0.15)[0]
-    if len(ys) < 25:
+    ys = np.where(rowfrac > (0.12 if fragmented else 0.15))[0]
+    if len(ys) < (20 if fragmented else 25):
         return None
     y0, y1 = ys.min(), ys.max()
     if not 30 <= y1 - y0 <= 70:
         return None
     colfrac = gray[y0:y1 + 1].mean(axis=0)
     xs = np.where(colfrac > 0.5)[0]
-    if len(xs) < 80:
+    if len(xs) < (65 if fragmented else 80):
         return None
     runs, cur = [], [xs[0]]
     for x in xs[1:]:
-        if x - cur[-1] <= 4:
+        if x - cur[-1] <= (12 if fragmented else 4):
             cur.append(x)
         else:
             runs.append(cur)
             cur = [x]
     runs.append(cur)
     best = max(runs, key=len)
-    if len(best) < 80:
+    if len(best) < (60 if fragmented else 80) or best[-1] - best[0] < 70:
         return None
     return int(y0) + 5, int(y1) + 5, int(best[0]) + 80, int(best[-1]) + 80
 
@@ -80,18 +80,33 @@ def calibrate_box(match_id: str, n: int = 120):
     video = str(config.REPO_ROOT / config.get_match(match_id)["video_path"])
     cap = cv2.VideoCapture(video)
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    boxes = []
+    boxes, samples = [], []
     for f in np.linspace(total * 0.1, total * 0.9, n).astype(int):
         cap.set(cv2.CAP_PROP_POS_FRAMES, int(f))
         ok, fr = cap.read()
         if ok:
+            samples.append(fr[:100, :900].copy())
             b = locate_rows(fr)
             if b:
                 boxes.append(b)
     cap.release()
-    if len(boxes) < n * 0.25:
+    if boxes and len(boxes) >= n * 0.25:
+        return tuple(int(np.median([b[i] for b in boxes])) for i in range(4))
+
+    # Short name strips can split at dark letters. Allow wider gaps only when
+    # the same geometry recurs and the existing templates read both score rows.
+    if not TEMPLATES.is_file():
         return None
-    return tuple(int(np.median([b[i] for b in boxes])) for i in range(4))
+    candidates = [(b, fr) for fr in samples if (b := locate_rows(fr, fragmented=True))]
+    if not candidates or len(candidates) < n * 0.25:
+        return None
+    box = tuple(map(int, np.median([b for b, _ in candidates], axis=0)))
+    stable = [fr for b, fr in candidates if all(abs(b[i] - box[i]) <= 3 for i in (0, 1, 3))]
+    if len(stable) < n * 0.25:
+        return None
+    tpl = _load_templates()
+    readable = sum(read_frame(fr, box, tpl) is not None for fr in stable)
+    return box if readable >= n * 0.20 else None
 
 
 # ----------------------------------------------------------- glyph extraction

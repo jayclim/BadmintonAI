@@ -5,15 +5,20 @@ import Link from "next/link";
 import type { ViewProps } from "@/components/Dashboard";
 import { AiTag, Card, Metric, Section, Select, useChartTip } from "@/components/ui";
 import { Confusion, HBars, OcrStairs } from "@/components/charts";
+import { RecoveryBar, RecoveryLegend } from "@/components/RecoveryBar";
+import { MatchBenchmark } from "@/components/Benchmark";
 import { Replay2D } from "@/components/court";
 import RallyVideo from "@/components/RallyVideo";
 import { useReplay, useShowcase } from "@/lib/data";
+import { summarizeRecovery } from "@/lib/shot-recovery";
 import type { Replay } from "@/lib/types";
 import { SHOT_ORDER } from "@/lib/types";
 
 export default function Lab({ d, id, src }: ViewProps) {
   const { data: sc, error, retry } = useShowcase(id);
   const { meta, rallies } = d;
+  const recovery = useMemo(() => summarizeRecovery(sc?.agreement), [sc]);
+  const validationUrl = `/validation/?match=${encodeURIComponent(id)}`;
 
   const [ralKey, setRalKey] = useState<string>(() => {
     const r = rallies.reduce((best, r) => (r.shots > best.shots ? r : best), rallies[0]);
@@ -29,8 +34,8 @@ export default function Lab({ d, id, src }: ViewProps) {
         name: "PLAYER TRACKING",
         tech: "YOLO11x-pose + ByteTrack + homography",
         metric: `${sc.tracking.medianM} m`,
-        sub: `median position error vs ${sc.tracking.n} labeled strokes (near ${sc.tracking.nearM} / far ${sc.tracking.farM})`,
-        vs: "≈ the annotators' own click noise",
+        sub: `Median position error across ${sc.tracking.n} labeled strokes.`,
+        vs: `Near court ${sc.tracking.nearM} m · Far court ${sc.tracking.farM} m`,
       },
       {
         name: "SHUTTLE TRACKING",
@@ -43,15 +48,17 @@ export default function Lab({ d, id, src }: ViewProps) {
         name: "HIT DETECTION",
         tech: "velocity kinks + serve onset + wrist motion",
         metric: `F1 ${(sc.hits.f1 * 100).toFixed(1)}`,
-        sub: `P ${(sc.hits.precision * 100).toFixed(0)} / R ${(sc.hits.recall * 100).toFixed(0)} ±6 frames · attribution ${(sc.hits.attribution * 100).toFixed(0)}% · landings ${sc.hits.landingMedM ?? "—"} m median`,
-        vs: "Precision counts false contacts; recall counts missed labeled contacts",
+        sub: `${(sc.hits.precision * 100).toFixed(0)}% precision and ${(sc.hits.recall * 100).toFixed(0)}% recall within six frames.`,
+        vs: `${(sc.hits.attribution * 100).toFixed(0)}% hitter accuracy${sc.hits.landingMedM == null ? "" : " · " + sc.hits.landingMedM + " m median landing error"}`,
       },
       sc.agreement && {
         name: "SHOT CLASSIFICATION",
         tech: "BST-0 + geometry + contact-height stack",
         metric: sc.agreement.shotAcc == null ? "—" : `${(sc.agreement.shotAcc * 100).toFixed(1)}%`,
-        sub: `on hits matched to labels (${sc.agreement.nMatched}) · 10 shot classes`,
-        vs: "Trained on other matches at detected contacts; missed hits are excluded here",
+        sub: recovery
+          ? `on ${recovery.matched - recovery.unmappedMatched} matched contacts with a known shot type`
+          : "on matched contacts with a known shot type",
+        vs: "This stage excludes missed contacts. End-to-end recovery includes them.",
       },
       sc.segmentation && {
         name: "RALLY SEGMENTATION",
@@ -74,13 +81,43 @@ export default function Lab({ d, id, src }: ViewProps) {
       sub: string;
       vs: string;
     }[];
-  }, [sc]);
+  }, [sc, recovery]);
 
   return (
     <div className="space-y-10">
-      <div className="card px-4 py-3 flex flex-wrap items-center gap-3 text-[13px]">
-        <p className="text-mut">Inspect uncertain contacts and reference disagreements, then save a separate review record.</p>
-        <Link href={`/m/${id}/ai/review/`} className="ml-auto shrink-0 text-[var(--ai)] underline underline-offset-4">Open accuracy review →</Link>
+      <div className="card divide-y divide-[var(--line)] text-[13px]">
+        {sc && (
+          <section className="flex flex-wrap items-center gap-x-5 gap-y-3 p-4 sm:px-5">
+            {recovery ? (
+              <>
+                <div className="bignum text-[2.6rem] text-ai">{(100 * recovery.recovery).toFixed(1)}%</div>
+                <div className="flex-1 min-w-[12rem]">
+                  <h2 className="text-base">End-to-end shot recovery</h2>
+                  <p className="text-mut mt-1">
+                    The pipeline found <strong className="text-ink tabular-nums">{recovery.correct.toLocaleString("en-US")} of {recovery.labeled.toLocaleString("en-US")}</strong> labeled
+                    strokes with the correct shot type. Missed contacts count against this rate.
+                  </p>
+                </div>
+                <Link href={validationUrl} className="rounded border border-[var(--line)] px-3 py-2 font-medium hover:bg-[var(--ai-soft)]">
+                  Explore this match by shot →
+                </Link>
+              </>
+            ) : (
+              <>
+                {sc.agreement
+                  ? <p className="text-mut">This export lacks the counts needed to calculate shot recovery.</p>
+                  : <MatchBenchmark id={id} />}
+                <Link href="/validation/" className="ml-auto underline underline-offset-4">Explore reference matches →</Link>
+              </>
+            )}
+          </section>
+        )}
+        <div className="px-4 sm:px-5 py-3 flex flex-wrap items-center gap-3">
+          <p className="text-mut">{sc?.agreement
+            ? "Inspect uncertain contacts and reference disagreements, then save a separate review record."
+            : "Review uncertain predictions against the footage and save corrections separately."}</p>
+          <Link href={`/m/${id}/ai/review/`} className="ml-auto shrink-0 underline underline-offset-4">Open accuracy review →</Link>
+        </div>
       </div>
       {error && <div role="alert" className="card p-5">
         <p className="text-err">Couldn’t load validation data.</p>
@@ -93,32 +130,24 @@ export default function Lab({ d, id, src }: ViewProps) {
           title="Pipeline stages"
           hint={
             sc && !sc.agreement
-              ? "This match has no human labels, so its accuracy is unknown. See a labeled match for how each stage scores."
-              : "Saved validation against ShuttleSet22 human labels. The shot classifier excludes this match from training; detection thresholds and upstream models have separate validation histories."
+              ? "Only stages that can be inspected without human labels are shown."
+              : "The shot classifier was trained on the other matches. Detection thresholds and pretrained models have separate validation histories."
           }
         >
           <AiTag text="VALIDATION" />
         </Section>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className={`grid sm:grid-cols-2 ${stages.length > 2 ? "lg:grid-cols-3" : ""} gap-3`}>
           {stages.map((s, i) => (
-            <Card key={s.name} delay={Math.min(i + 1, 5) as 1} className="relative overflow-hidden">
-              <div className="mono text-[9.5px] text-dim tracking-[0.18em] mb-1">
-                {String(i + 1).padStart(2, "0")} ▸ {s.name}
+            <Card key={s.name} delay={Math.min(i + 1, 5) as 1} className="flex flex-col">
+              <div className="mono text-[11px] text-mut tracking-[0.09em] mb-2">
+                {String(i + 1).padStart(2, "0")} · {s.name}
               </div>
               <div className="bignum text-[2rem]" style={{ color: "var(--ai)" }}>
                 {s.metric}
               </div>
-              <div className="text-[11.5px] text-mut mt-1 leading-snug">{s.sub}</div>
-              <div className="text-[11px] text-dim mt-2 pt-2 border-t border-[var(--line-soft)] leading-snug">
-                <span className="mono text-[9.5px] tracking-[0.16em] mr-1.5">IN CONTEXT</span>
-                {s.vs}
-              </div>
-              <div className="mono text-[10px] text-dim mt-2">{s.tech}</div>
-              {i < stages.length - 1 && (
-                <div className="absolute right-2 top-1/2 -translate-y-1/2 text-dim text-[18px] hidden lg:block">
-                  →
-                </div>
-              )}
+              <p className="text-[14px] mt-2 leading-snug">{s.sub}</p>
+              <p className="text-[13px] text-mut mt-1 mb-4 leading-snug">{s.vs}</p>
+              <div className="mono text-[11px] text-mut mt-auto pt-3 border-t border-[var(--line)]">{s.tech}</div>
             </Card>
           ))}
         </div>
@@ -127,7 +156,7 @@ export default function Lab({ d, id, src }: ViewProps) {
       {!!sc?.rallyCoverage?.length && <section>
         <Section kicker="CHECK THE DENOMINATOR" title="How much of the match was recovered?"
           hint="Each point requires one rally. Compare detected rally windows with the decoded final score. Matching counts alone do not prove that the right rallies were found." />
-        <div className="grid sm:grid-cols-3 gap-3">
+        <div className={`grid ${sc.rallyCoverage.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3"} gap-3`}>
           {sc.rallyCoverage.map((s) => <Card key={s.set}>
             <div className="kicker mb-2">SET {s.set}</div>
             <Metric label="RALLIES DETECTED / POINTS" value={`${s.detected} / ${s.expected}`} size="text-[1.8rem]" />
@@ -158,9 +187,9 @@ export default function Lab({ d, id, src }: ViewProps) {
         </div>
         <div className="grid lg:grid-cols-2 gap-4 [&>*]:min-w-0">
           <Card className="rise-1">
-            <div className="kicker mb-2">FOOTAGE — TOGGLE “AI OVERLAY” IN THE NAVBAR FOR THE FULLY ANNOTATED FEED</div>
+            <div className="kicker mb-2">FOOTAGE · TURN ON THE OVERLAY TO SEE TRACKS</div>
             {sel && <RallyVideo rally={sel} youtubeId={meta.youtubeId} />}
-            <div className="kicker mt-4 mb-2">WHAT THE MACHINE SEES — 2D COURT</div>
+            <div className="kicker mt-4 mb-2">TRACKED COURT</div>
             {rep.error ? <div role="alert" className="text-[13px] py-6">
               <p>Couldn’t load this rally’s tracking.</p>
               <button onClick={rep.retry} className="mt-2 rounded border border-[var(--line)] px-3 py-1.5">Try again</button>
@@ -273,7 +302,7 @@ export default function Lab({ d, id, src }: ViewProps) {
             </Card>
             <Card delay={3}>
               <Metric label="SHOT TYPE" value={sc.agreement.shotAcc == null ? "—" : `${(sc.agreement.shotAcc * 100).toFixed(1)}%`}
-                sub="10-class agreement on matched" accent="var(--ai)" />
+                sub="correct type among matched contacts with a known type" accent="var(--ai)" />
             </Card>
             <Card delay={4}>
               <Metric label="FULL STROKE ACCURACY" value={sc.agreement.jointE2e == null ? "—" : `${(sc.agreement.jointE2e * 100).toFixed(1)}%`}
@@ -286,20 +315,38 @@ export default function Lab({ d, id, src }: ViewProps) {
               <Confusion cells={sc.agreement.confusion} order={SHOT_ORDER} />
             </Card>
             <Card className="self-start">
-              <div className="kicker mb-3">{sc.agreement.recall.every((r) => r.overallRecall != null)
-                ? "SHOT RECOVERY — INCLUDING MISSED CONTACTS" : "SHOT RECALL — ON MATCHED CONTACTS"}</div>
-              <HBars
-                rows={[...sc.agreement.recall]
-                  .sort((a, b) => (b.overallRecall ?? b.recall ?? 0) - (a.overallRecall ?? a.recall ?? 0))
-                  .map((r) => ({ label: r.shot, value: r.overallRecall ?? r.recall ?? 0 }))}
-                color="var(--ai)"
-                format={(v) => `${(v * 100).toFixed(0)}%`}
-              />
-              <p className="text-dim text-[12px] mt-4 leading-snug">
-                Drives and pushes look alike from geometry alone — that&apos;s why the chain
-                uses BST&apos;s pose transformer at each detected contact. Smashes off a descending
-                lift have no 2D direction change; the |Δv| detector was built for exactly that.
-              </p>
+              {recovery ? (
+                <>
+                  <h3 className="text-base">Shot recovery by type</h3>
+                  <p className="text-mut text-[12px] mt-1 mb-3">Correct shots out of all labels for each type. Select a row to see missed contacts and misclassifications.</p>
+                  <RecoveryLegend />
+                  <div className="mt-2 divide-y divide-[var(--line-soft)]">
+                    {recovery.shots.map((row) => (
+                      <Link key={row.shot}
+                        href={`${validationUrl}&shot=${encodeURIComponent(row.shot)}`}
+                        aria-label={`Explore ${row.shot}, ${row.correct} of ${row.labeled} recovered (${(100 * row.recovery).toFixed(1)}%), ${row.confused} wrong type, ${row.missed} missed`}
+                        className="group flex min-h-10 items-center gap-1.5 sm:gap-2 text-[12px] hover:bg-[var(--ai-soft)]">
+                        <span className="w-[4.5rem] shrink-0 capitalize group-hover:underline">{row.shot}</span>
+                        <span className="flex-1"><RecoveryBar row={row} /></span>
+                        <span className="mono text-mut text-right w-[7ch]">{row.correct}/{row.labeled}</span>
+                        <span className="mono text-right w-[6ch]">{(100 * row.recovery).toFixed(1)}%</span>
+                        <span aria-hidden="true" className="text-mut">→</span>
+                      </Link>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="kicker mb-3">Shot recall on matched contacts</div>
+                  <HBars
+                    rows={sc.agreement.recall
+                      .flatMap((r) => r.recall == null ? [] : [{ label: r.shot, value: r.recall }])
+                      .sort((a, b) => b.value - a.value)}
+                    color="var(--ai)"
+                    format={(v) => `${(v * 100).toFixed(0)}%`}
+                  />
+                </>
+              )}
             </Card>
           </div>
         </section>
